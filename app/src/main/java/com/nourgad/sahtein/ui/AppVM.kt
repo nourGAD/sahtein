@@ -5,6 +5,9 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.nourgad.sahtein.data.AiClient
+import com.nourgad.sahtein.data.AiItem
+import com.nourgad.sahtein.data.AiQuota
 import com.nourgad.sahtein.data.FoodLog
 import com.nourgad.sahtein.data.MealSlot
 import com.nourgad.sahtein.data.Profile
@@ -16,6 +19,7 @@ import com.nourgad.sahtein.data.WorkoutSession
 import com.nourgad.sahtein.data.todayEpoch
 import com.nourgad.sahtein.domain.Food
 import com.nourgad.sahtein.notify.Alarms
+import com.nourgad.sahtein.widget.TodayWidget
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -43,6 +47,51 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     val weights: StateFlow<List<WeightEntry>> = dao.weights().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val sessions: StateFlow<List<WorkoutSession>> = dao.sessions().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val sets: StateFlow<List<SetLog>> = dao.allSets().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val ai = AiClient(app)
+    val language = mutableStateOf(com.nourgad.sahtein.data.Prefs.language(app))
+
+    fun isArabic(): Boolean = when (language.value) {
+        "ar" -> true
+        "en" -> false
+        else -> com.nourgad.sahtein.domain.LangCtx.deviceIsArabic()
+    }
+
+    fun setLanguage(code: String) {
+        language.value = code
+        com.nourgad.sahtein.data.Prefs.setLanguage(getApplication(), code)
+        viewModelScope.launch { TodayWidget.refresh(getApplication()) }
+    }
+    val aiQuota = mutableStateOf<AiQuota?>(null)
+
+    init {
+        // Keep the home-screen widget in sync with what's logged.
+        viewModelScope.launch { allLogs.collect { TodayWidget.refresh(getApplication()) } }
+    }
+
+    fun refreshQuota() = viewModelScope.launch { ai.quota()?.let { aiQuota.value = it } }
+
+    fun addAiItems(day: Long, slotId: Long, items: List<AiItem>, method: String) = viewModelScope.launch {
+        repo.addLogs(items.map {
+            FoodLog(
+                epochDay = day, slotId = slotId, foodId = it.foodId.ifBlank { "ai" },
+                name = "${it.nameAr.ifBlank { it.nameEn }}|${it.nameEn.ifBlank { it.nameAr }}",
+                qty = it.grams, unit = "g", grams = it.grams,
+                kcal = it.kcal, protein = it.protein, carbs = it.carbs, fat = it.fat, method = method,
+            )
+        })
+        Alarms.cancelFollowUp(getApplication(), slotId)
+    }
+
+    fun addPer100(day: Long, slotId: Long, name: String, grams: Double, kcal100: Double, p100: Double, c100: Double, f100: Double) =
+        viewModelScope.launch {
+            val k = grams / 100.0
+            repo.addLogs(listOf(FoodLog(
+                epochDay = day, slotId = slotId, foodId = "barcode", name = "$name|$name", qty = grams, unit = "g", grams = grams,
+                kcal = kcal100 * k, protein = p100 * k, carbs = c100 * k, fat = f100 * k, method = "barcode",
+            )))
+            Alarms.cancelFollowUp(getApplication(), slotId)
+        }
 
     fun completeOnboarding(p: Profile, slots: List<MealSlot>) = viewModelScope.launch { repo.completeOnboarding(p, slots) }
     fun saveProfile(p: Profile) = viewModelScope.launch { repo.saveProfile(p); Alarms.scheduleAll(getApplication()) }

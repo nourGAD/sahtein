@@ -43,7 +43,7 @@ object Alarms {
 
     fun createChannel(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
-        val arabic = LangCtx.deviceIsArabic()
+        val arabic = com.nourgad.sahtein.data.Prefs.isArabic(context)
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL, if (arabic) "تنبيهات الوجبات" else "Meal reminders", NotificationManager.IMPORTANCE_HIGH)
         )
@@ -146,7 +146,7 @@ class MealAlarmReceiver : BroadcastReceiver() {
     private suspend fun handle(context: Context, type: String, slotId: Long) {
         val dao = AppDb.get(context).dao()
         val profile = dao.profileNow() ?: return
-        val lang = LangCtx(LangCtx.deviceIsArabic(), profile.female)
+        val lang = LangCtx(com.nourgad.sahtein.data.Prefs.isArabic(context), profile.female)
         val nm = NotificationManagerCompat.from(context)
         val notifId = slotId.toInt() + 1
         when (type) {

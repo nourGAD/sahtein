@@ -25,6 +25,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,7 +71,8 @@ fun AppCard(modifier: Modifier = Modifier, color: Color? = null, content: @Compo
 
 @Composable
 fun CalorieRing(eaten: Int, target: Int, modifier: Modifier = Modifier) {
-    val frac = if (target > 0) eaten.toFloat() / target else 0f
+    val raw = if (target > 0) eaten.toFloat() / target else 0f
+    val frac by androidx.compose.animation.core.animateFloatAsState(raw, androidx.compose.animation.core.tween(900), label = "ring")
     val color = when {
         frac > 1.1f -> Red
         frac > 0.9f -> Green

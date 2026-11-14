@@ -50,7 +50,7 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 
 @Composable
-fun TodayScreen(vm: AppVM, profile: Profile, padding: PaddingValues, onLog: (Long) -> Unit, onSummary: () -> Unit) {
+fun TodayScreen(vm: AppVM, profile: Profile, padding: PaddingValues, onLog: (Long) -> Unit, onQuick: (Int) -> Unit, onSummary: () -> Unit) {
     val slots by vm.slots.collectAsStateWithLifecycle()
     val allLogs by vm.allLogs.collectAsStateWithLifecycle()
     val sessions by vm.sessions.collectAsStateWithLifecycle()
@@ -105,8 +105,17 @@ fun TodayScreen(vm: AppVM, profile: Profile, padding: PaddingValues, onLog: (Lon
                 }
             }
         }
+        item {
+            // Quick actions: the fastest ways to log the current meal.
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                QuickAction("📸", tr(S.snap), Modifier.weight(1f)) { onQuick(0) }
+                QuickAction("🎙️", tr(S.sayIt), Modifier.weight(1f)) { onQuick(2) }
+                QuickAction("🔍", tr(S.find), Modifier.weight(1f)) { onQuick(1) }
+            }
+        }
         items(slots.size) { i ->
-            MealCard(slots[i], slots, logs, target, plan, lang, onAdd = { onLog(slots[i].id) }, onDelete = { vm.deleteLog(it) })
+            MealCard(slots[i], slots, logs, target, plan, lang, onAdd = { onLog(slots[i].id) }, onDelete = { vm.deleteLog(it) },
+                emoji = mealEmoji(i, slots.size))
         }
         if (todaySessions.isNotEmpty()) item {
             AppCard {
@@ -123,14 +132,14 @@ fun TodayScreen(vm: AppVM, profile: Profile, padding: PaddingValues, onLog: (Lon
 @Composable
 fun MealCard(
     slot: MealSlot, slots: List<MealSlot>, logs: List<FoodLog>, target: Int, plan: Plan, lang: LangCtx,
-    onAdd: () -> Unit, onDelete: (FoodLog) -> Unit,
+    onAdd: () -> Unit, onDelete: (FoodLog) -> Unit, emoji: String = "🍽️",
 ) {
     val mine = logs.filter { it.slotId == slot.id }
     val verdict = Verdicts.verdict(slot.info(), slots.map { it.info() }, logs.map { it.info(lang.arabic) }, target, plan.proteinG)
     AppCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(slot.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("$emoji ${slot.name}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text("${minuteLabel(slot.minuteOfDay)} · ${tr(S.budget)} ${verdict.budget} ${tr(S.kcal)}",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -222,6 +231,27 @@ fun SummaryScreen(vm: AppVM, profile: Profile, day: Long, padding: PaddingValues
             }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Share, null); Spacer(Modifier.width(8.dp)); Text(tr(S.share))
             }
+        }
+    }
+}
+
+fun mealEmoji(index: Int, count: Int): String = when {
+    index == 0 -> "🍳"
+    index == count - 1 -> "🌙"
+    count == 4 && index == 2 -> "🍎"
+    else -> "🍲"
+}
+
+@Composable
+fun QuickAction(emoji: String, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    androidx.compose.material3.FilledTonalButton(
+        onClick = onClick, modifier = modifier.height(76.dp),
+        shape = MaterialTheme.shapes.large,
+        contentPadding = PaddingValues(4.dp),
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(emoji, style = MaterialTheme.typography.titleLarge)
+            Text(label, style = MaterialTheme.typography.labelLarge)
         }
     }
 }

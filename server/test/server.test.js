@@ -1,0 +1,96 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { createHandler } from '../src/server.js';
+import { MemoryStore, dayKey, nextReset } from '../src/quota.js';
+import { postProcess, QuotaExhaustedError } from '../src/gemini.js';
+
+const ID = '123e4567-e89b-12d3-a456-426614174000';
+const ID2 = '223e4567-e89b-12d3-a456-426614174000';
+const cfg = { globalLimit: 3, userLimit: 2, maxRefines: 1, tz: 'Africa/Cairo', sessionSecret: 's', maxBodyBytes: 1e6, ipPerMinute: 1000, model: 'm', apiKey: 'k' };
+
+const fakeModel = async () => ({
+  items: [
+    { name_en: 'Koshary', name_ar: 'كشري', food_id: 'koshary', grams: 450, kcal_per_100g: 1, protein_per_100g: 1, carbs_per_100g: 1, fat_per_100g: 1, confidence: 0.8 },
+    { name_en: 'Mystery', name_ar: 'حاجة', food_id: '', grams: 100, kcal_per_100g: 500, protein_per_100g: 10, carbs_per_100g: 10, fat_per_100g: 10, confidence: 0.5 },
+  ],
+  questions: [{ id: 'oil', question_en: 'Oil?', question_ar: 'زيت؟', options: [{ en: 'None', ar: 'لأ' }, { en: 'A lot', ar: 'كتير' }] }],
+});
+
+async function serve(gem, store = new MemoryStore(), c = cfg) {
+  const srv = http.createServer(createHandler(c, store, gem));
+  await new Promise((r) => srv.listen(0, r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const call = async (path, body, id = ID) => {
+    const r = await fetch(base + path, { method: body ? 'POST' : 'GET', headers: { 'x-install-id': id, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    return { status: r.status, json: await r.json() };
+  };
+  return { srv, call };
+}
+
+test('catalog values win and kcal is consistent with macros', () => {
+  const out = postProcess({ items: [
+    { name_en: 'Koshary', name_ar: 'كشري', food_id: 'koshary', grams: 450, kcal_per_100g: 1, protein_per_100g: 0, carbs_per_100g: 0, fat_per_100g: 0, confidence: 0.9 },
+    { name_en: 'X', name_ar: 'X', food_id: '', grams: 100, kcal_per_100g: 500, protein_per_100g: 10, carbs_per_100g: 10, fat_per_100g: 10, confidence: 0.5 },
+  ], questions: [] });
+  assert.equal(out.items[0].kcal, 675);           // 150 kcal/100g × 450 g from catalog
+  assert.equal(out.items[1].kcal, 170);           // 10*4+10*4+10*9 = 170 (macros win over 500)
+  assert.ok(out.total_low < out.total_kcal && out.total_kcal < out.total_high);
+});
+
+test('per-user limit then rest message; refine does not spend user credit', async () => {
+  const { srv, call } = await serve(fakeModel, new MemoryStore(), { ...cfg, globalLimit: 100 });
+  const a = await call('/v1/analyze', { mode: 'text', text: 'koshary' });
+  assert.equal(a.status, 200); assert.equal(a.json.quota.used, 1); assert.equal(a.json.questions.length, 1);
+  const r = await call('/v1/refine', { mode: 'text', text: 'koshary', session: a.json.session, answers: [{ question: 'Oil?', answer: 'None' }], previous: a.json.items });
+  assert.equal(r.status, 200); assert.equal(r.json.quota.used, 1);
+  const r2 = await call('/v1/refine', { mode: 'text', text: 'koshary', session: a.json.session, answers: [] });
+  assert.equal(r2.status, 429); assert.equal(r2.json.error, 'too_many_refines');
+  const b = await call('/v1/analyze', { mode: 'text', text: 'foul' });
+  assert.equal(b.status, 200); assert.equal(b.json.quota.used, 2);
+  const c = await call('/v1/analyze', { mode: 'text', text: 'egg' });
+  assert.equal(c.status, 429); assert.equal(c.json.error, 'ai_resting'); assert.equal(c.json.reason, 'user');
+  const q = await call('/v1/quota');
+  assert.equal(q.json.used, 2); assert.equal(q.json.available, false);
+  srv.closeAllConnections(); srv.close();
+});
+
+test('global limit rests everyone even if they have credits left', async () => {
+  const { srv, call } = await serve(fakeModel);
+  // global=3: used 1 analyze + 1 refine + 1 analyze by ID earlier? new store: spend 3 across users
+  await call('/v1/analyze', { mode: 'text', text: 'aa' });
+  await call('/v1/analyze', { mode: 'text', text: 'bb' });
+  await call('/v1/analyze', { mode: 'text', text: 'cc' }, ID2);
+  const d = await call('/v1/analyze', { mode: 'text', text: 'dd' }, ID2);
+  assert.equal(d.status, 429); assert.equal(d.json.reason, 'global');
+  srv.closeAllConnections(); srv.close();
+});
+
+test('Gemini daily 429 marks the day exhausted and refunds the credit', async () => {
+  const store = new MemoryStore();
+  const { srv, call } = await serve(async () => { throw new QuotaExhaustedError('x', true); }, store);
+  const a = await call('/v1/analyze', { mode: 'text', text: 'aa' });
+  assert.equal(a.status, 429); assert.equal(a.json.reason, 'global'); assert.equal(a.json.quota.used, 0);
+  const s = await store.status(dayKey('Africa/Cairo'), ID, 3);
+  assert.equal(s.userUsed, 0); assert.equal(s.globalExhausted, true);
+  srv.closeAllConnections(); srv.close();
+});
+
+test('per-minute 429 is "busy", not resting', async () => {
+  const { srv, call } = await serve(async () => { throw new QuotaExhaustedError('x', false); });
+  const a = await call('/v1/analyze', { mode: 'text', text: 'aa' });
+  assert.equal(a.status, 503); assert.equal(a.json.error, 'busy');
+  srv.closeAllConnections(); srv.close();
+});
+
+test('rejects bad install id and empty input', async () => {
+  const { srv, call } = await serve(fakeModel);
+  assert.equal((await call('/v1/analyze', { mode: 'text', text: 'x' }, 'nope')).status, 400);
+  assert.equal((await call('/v1/analyze', { mode: 'text', text: '' })).status, 400);
+  srv.closeAllConnections(); srv.close();
+});
+
+test('next reset is in the future and within 24h', () => {
+  const t = new Date(nextReset('Africa/Cairo')).getTime() - Date.now();
+  assert.ok(t > 0 && t <= 86400e3);
+});

@@ -207,6 +207,41 @@ object S {
         "صحتين بيدي تقديرات ومش بديل عن استشارة الدكتور.",
     )
 
+    // AI
+    val ai = Tx("AI ✨", "ذكي ✨")
+    val snap = Tx("Snap", "صوّر", "صوّري")
+    val sayIt = Tx("Say it", "قول", "قولي")
+    val find = Tx("Search", "دوّر", "دوّري")
+    val takePhoto = Tx("Take a photo", "صوّر الطبق", "صوّري الطبق")
+    val fromGallery = Tx("From gallery", "من الصور")
+    val describeMeal = Tx("…or describe your meal", "…أو اوصف وجبتك", "…أو اوصفي وجبتك")
+    val photoNote = Tx("Note for the AI (optional), e.g. fried in ghee", "ملاحظة (اختياري)، مثلاً متقلي في سمنة")
+    val analyse = Tx("Analyse with AI", "حلّل بالذكاء الاصطناعي", "حلّلي بالذكاء الاصطناعي")
+    val aiLeft = Tx("AI left today", "الذكاء الاصطناعي المتاح النهارده")
+    val looking = Tx("Looking at your plate…", "بنبص على طبقك…")
+    val thinking = Tx("Calculating calories…", "بنحسب السعرات…")
+    val quickQuestions = Tx("A few quick questions so the numbers are accurate", "كام سؤال سريع عشان الأرقام تبقى مظبوطة")
+    val continueTx = Tx("Continue", "كمّل", "كمّلي")
+    val skip = Tx("Skip", "تخطّى", "تخطّي")
+    val aiResult = Tx("Here's what I found", "ده اللي لقيته")
+    val range = Tx("Likely between", "غالباً ما بين")
+    val editHint = Tx("Tap − / + to fix any portion", "دوس − / + لو الكمية مش مظبوطة", "دوسي − / + لو الكمية مش مظبوطة")
+    val restingTitle = Tx("The AI is resting 😴", "الذكاء الاصطناعي بيرتاح 😴")
+    val restingBody = Tx(
+        "Today's AI limit is used up. Come back tomorrow. You can still log normally with search or voice.",
+        "رصيد الذكاء الاصطناعي النهارده خلص. عدي علينا بكره، وتقدر تكمل تسجيل عادي بالبحث أو الصوت.",
+        "رصيد الذكاء الاصطناعي النهارده خلص. عدي علينا بكره، وتقدري تكملي تسجيل عادي بالبحث أو الصوت.",
+    )
+    val logNormally = Tx("Log normally", "سجّل عادي", "سجّلي عادي")
+    val aiBusy = Tx("The AI is busy, try again in a moment.", "الذكاء الاصطناعي مشغول، جرب كمان شوية.", "الذكاء الاصطناعي مشغول، جربي كمان شوية.")
+    val aiOffline = Tx("Couldn't reach the AI. Check your internet or log normally.", "مش قادرين نوصل للذكاء الاصطناعي. اتأكد من النت أو سجّل عادي.", "مش قادرين نوصل للذكاء الاصطناعي. اتأكدي من النت أو سجّلي عادي.")
+    val aiNoFood = Tx("I couldn't find food in that. Try another photo or describe it.", "ملقيتش أكل. جرب صورة تانية أو اوصفها.", "ملقيتش أكل. جربي صورة تانية أو اوصفيها.")
+    val tryAgain = Tx("Try again", "جرب تاني", "جربي تاني")
+    val scanBarcode = Tx("Scan barcode", "امسح الباركود", "امسحي الباركود")
+    val notFoundBarcode = Tx("Product not found. Add it with Custom.", "المنتج مش موجود. ضيفه من يدوي.", "المنتج مش موجود. ضيفيه من يدوي.")
+    val per100 = Tx("per 100 g", "لكل ١٠٠ جم")
+    val newRecord = Tx("+XP", "+نقاط")
+
     // Notifications
     val mealTime = Tx(" time! What are you having?", "! هتاكل إيه؟", "! هتاكلي إيه؟")
     val followUp = Tx("You haven't logged", "لسه ماسجلتش", "لسه ماسجلتيش")

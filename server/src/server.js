@@ -1,0 +1,173 @@
+// Sahtein AI proxy. Holds the Gemini key, enforces daily limits, and returns nutrition estimates.
+import http from 'node:http';
+import crypto from 'node:crypto';
+import { dayKey, nextReset, MemoryStore, FirestoreStore } from './quota.js';
+import { callGemini, postProcess, buildUserText, QuotaExhaustedError } from './gemini.js';
+
+export const config = {
+  port: Number(process.env.PORT || 8080),
+  apiKey: process.env.GEMINI_API_KEY || '',
+  model: process.env.GEMINI_MODEL || 'gemini-flash-latest',
+  globalLimit: Number(process.env.DAILY_GLOBAL_LIMIT || 300),
+  userLimit: Number(process.env.PER_USER_LIMIT || 8),
+  maxRefines: Number(process.env.MAX_REFINES || 2),
+  tz: process.env.TZ_NAME || 'Africa/Cairo',
+  sessionSecret: process.env.SESSION_SECRET || 'dev-only-secret',
+  store: process.env.STORE || 'firestore',
+  maxBodyBytes: 4 * 1024 * 1024,
+  ipPerMinute: Number(process.env.IP_PER_MINUTE || 20),
+};
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// ---------- session tokens (let a user answer questions without spending another daily credit) ----------
+function sign(payload, secret) {
+  const data = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const mac = crypto.createHmac('sha256', secret).update(data).digest('base64url');
+  return `${data}.${mac}`;
+}
+function verify(token, secret) {
+  const [data, mac] = String(token || '').split('.');
+  if (!data || !mac) return null;
+  const expected = crypto.createHmac('sha256', secret).update(data).digest('base64url');
+  if (mac.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(expected))) return null;
+  try { return JSON.parse(Buffer.from(data, 'base64url').toString('utf8')); } catch { return null; }
+}
+
+// ---------- tiny per-IP rate limiter (per instance) ----------
+const ipHits = new Map();
+function ipAllowed(ip, perMinute) {
+  const now = Date.now();
+  const arr = (ipHits.get(ip) || []).filter((t) => now - t < 60_000);
+  if (arr.length >= perMinute) { ipHits.set(ip, arr); return false; }
+  arr.push(now); ipHits.set(ip, arr);
+  if (ipHits.size > 50_000) ipHits.clear();
+  return true;
+}
+
+function send(res, status, obj) {
+  const body = JSON.stringify(obj);
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+  res.end(body);
+}
+
+function readJson(req, max) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > max) { reject(Object.assign(new Error('too large'), { status: 413 })); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => {
+      try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); }
+      catch { reject(Object.assign(new Error('bad json'), { status: 400 })); }
+    });
+    req.on('error', reject);
+  });
+}
+
+function restPayload(cfg, reason, userUsed) {
+  return {
+    error: 'ai_resting',
+    reason, // "global" = app-wide limit reached, "user" = this user's daily limit reached
+    message_en: 'The AI is resting for today 😴 Come back tomorrow. You can still log normally.',
+    message_ar: 'الذكاء الاصطناعي بيرتاح النهارده 😴 عدي علينا بكره. تقدر تكمل تسجيل عادي.',
+    quota: { used: userUsed, limit: cfg.userLimit, resets_at: nextReset(cfg.tz) },
+  };
+}
+
+export function createHandler(cfg, store, gemini = callGemini) {
+  return async function handler(req, res) {
+    try {
+      const url = new URL(req.url, 'http://x');
+      if (req.method === 'GET' && url.pathname === '/healthz') return send(res, 200, { ok: true, model: cfg.model });
+
+      const installId = String(req.headers['x-install-id'] || '');
+      if (!UUID.test(installId)) return send(res, 400, { error: 'bad_install_id' });
+      const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+      if (!ipAllowed(ip, cfg.ipPerMinute)) return send(res, 429, { error: 'slow_down', retry_after_s: 60 });
+      const day = dayKey(cfg.tz);
+
+      if (req.method === 'GET' && url.pathname === '/v1/quota') {
+        const s = await store.status(day, installId, cfg.globalLimit);
+        return send(res, 200, {
+          used: s.userUsed, limit: cfg.userLimit, available: !s.globalExhausted && s.userUsed < cfg.userLimit,
+          resets_at: nextReset(cfg.tz),
+        });
+      }
+
+      const isAnalyze = req.method === 'POST' && url.pathname === '/v1/analyze';
+      const isRefine = req.method === 'POST' && url.pathname === '/v1/refine';
+      if (!isAnalyze && !isRefine) return send(res, 404, { error: 'not_found' });
+
+      const body = await readJson(req, cfg.maxBodyBytes);
+      const mode = body.mode === 'photo' ? 'photo' : 'text';
+      const text = String(body.text || '').slice(0, 600);
+      const image = mode === 'photo' ? String(body.image || '') : '';
+      if (mode === 'photo' && (image.length < 100 || image.length > 3_500_000)) return send(res, 400, { error: 'bad_image' });
+      if (mode === 'text' && text.trim().length < 2) return send(res, 400, { error: 'empty_text' });
+
+      let sessionId = null;
+      if (isRefine) {
+        const tok = verify(body.session, cfg.sessionSecret);
+        if (!tok || tok.u !== installId || tok.d !== day) return send(res, 400, { error: 'bad_session' });
+        sessionId = tok.n;
+      }
+
+      const r = await store.reserve(day, installId, cfg.globalLimit, cfg.userLimit, isRefine, sessionId, cfg.maxRefines);
+      if (!r.ok) {
+        if (r.reason === 'session') return send(res, 429, { error: 'too_many_refines' });
+        return send(res, 429, restPayload(cfg, r.reason, r.userUsed));
+      }
+
+      let raw;
+      try {
+        const answers = Array.isArray(body.answers)
+          ? body.answers.slice(0, 3).map((a) => ({ question: String(a.question || '').slice(0, 160), answer: String(a.answer || '').slice(0, 80) }))
+          : [];
+        const previous = isRefine && Array.isArray(body.previous) ? body.previous.slice(0, 15) : null;
+        raw = await gemini({
+          apiKey: cfg.apiKey, model: cfg.model,
+          userText: buildUserText({ mode, text, mealName: String(body.meal || '').slice(0, 40), answers, previous }),
+          imageBase64: image || null,
+        });
+      } catch (e) {
+        await store.refund(day, installId, isRefine).catch(() => {});
+        if (e instanceof QuotaExhaustedError) {
+          if (e.daily) {
+            await store.markExhausted(day).catch(() => {});
+            return send(res, 429, restPayload(cfg, 'global', Math.max(0, r.userUsed - (isRefine ? 0 : 1))));
+          }
+          return send(res, 503, { error: 'busy', retry_after_s: 30 });
+        }
+        console.error('gemini_error', e.message);
+        return send(res, 502, { error: 'ai_failed' });
+      }
+
+      const out = postProcess(raw);
+      const session = isRefine ? body.session : sign({ u: installId, d: day, n: crypto.randomUUID() }, cfg.sessionSecret);
+      return send(res, 200, { ...out, session, quota: { used: r.userUsed, limit: cfg.userLimit, resets_at: nextReset(cfg.tz) } });
+    } catch (e) {
+      if (e.status) return send(res, e.status, { error: e.message });
+      console.error('server_error', e);
+      return send(res, 500, { error: 'server_error' });
+    }
+  };
+}
+
+async function main() {
+  let store;
+  if (config.store === 'memory') {
+    store = new MemoryStore();
+  } else {
+    const { Firestore } = await import('@google-cloud/firestore');
+    store = new FirestoreStore(new Firestore());
+  }
+  if (!config.apiKey) console.warn('GEMINI_API_KEY is not set');
+  http.createServer(createHandler(config, store)).listen(config.port, () => {
+    console.log(`sahtein-ai listening on ${config.port} (model ${config.model}, global ${config.globalLimit}/day, user ${config.userLimit}/day)`);
+  });
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) main();

@@ -155,7 +155,8 @@ fun DayScreen(vm: AppVM, profile: Profile, day: Long, padding: PaddingValues, on
             }
         }
         items(slots.size) { i ->
-            MealCard(slots[i], slots, dayLogs, target, plan, lang, onAdd = { onLog(slots[i].id) }, onDelete = { vm.deleteLog(it) })
+            MealCard(slots[i], slots, dayLogs, target, plan, lang, onAdd = { onLog(slots[i].id) }, onDelete = { vm.deleteLog(it) },
+                emoji = mealEmoji(i, slots.size))
         }
     }
 }

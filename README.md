@@ -1,6 +1,14 @@
-# Sahtein (صحتين) — v0.1
+# Sahtein (صحتين) — v0.2
 
-Android diet & workout tracker. Free, offline and formula-based. It has no AI yet.
+Android diet & workout tracker. Free, offline-first, formula-based, with optional AI.
+
+## New in v0.2
+- **AI logging (tab "AI ✨")**: snap a photo, pick one from the gallery, or describe/say the meal. Gemini (via our Cloud Run server) lists every item with grams and calories. When it isn't sure (oil, portion, sugar…) it asks 1–3 one-tap questions. Catalog foods use our verified values; you can adjust grams before adding.
+- **Daily limits**: whole-app limit + 8 per user, inside the whole-app limit. When either runs out: "The AI is resting 😴 come back tomorrow" and the app switches to normal logging. Resets at midnight Cairo.
+- **Barcode scanner** (Search tab) with Open Food Facts.
+- **Home-screen widget**: calories left + Snap / Log buttons.
+- **Quick actions** on Today (📸 Snap · 🎙️ Say it · 🔍 Search), animated calorie ring, meal emojis.
+- Server code in `server/`; setup guide in **SETUP-AI.md**.
 
 ## What's in this build
 - **Onboarding.** Collects sex (Male/Female, changeable later in Settings), birth year, height, weight, goal, activity, pace and meal times. From these it builds the plan: calories (Mifflin-St Jeor), macros, a safety floor and an expected goal date.

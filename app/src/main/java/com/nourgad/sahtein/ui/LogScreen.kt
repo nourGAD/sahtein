@@ -39,7 +39,12 @@ import androidx.compose.material3.LargeFloatingActionButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.runtime.rememberCoroutineScope
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import kotlinx.coroutines.launch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -76,7 +81,7 @@ private class Draft(val food: Food, qty: Double, unit: String) {
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun LogScreen(vm: AppVM, profile: Profile, slotId: Long, day: Long, padding: PaddingValues, startWithVoice: Boolean) {
+fun LogScreen(vm: AppVM, profile: Profile, slotId: Long, day: Long, padding: PaddingValues, startTab: Int) {
     val slots by vm.slots.collectAsStateWithLifecycle()
     val allLogs by vm.allLogs.collectAsStateWithLifecycle()
     val sessions by vm.sessions.collectAsStateWithLifecycle()
@@ -86,7 +91,8 @@ fun LogScreen(vm: AppVM, profile: Profile, slotId: Long, day: Long, padding: Pad
     val dayLogs = allLogs.filter { it.epochDay == day }
     val target = dayTarget(plan, profile, sessions.filter { it.epochDay == day }.sumOf { it.kcal })
     val verdict = Verdicts.verdict(slot.info(), slots.map { it.info() }, dayLogs.map { it.info(lang.arabic) }, target, plan.proteinG)
-    var tab by rememberSaveable { mutableIntStateOf(if (startWithVoice) 1 else 0) }
+    var tab by rememberSaveable { mutableIntStateOf(startTab.coerceIn(0, 4)) }
+    var barcode by remember { mutableStateOf<com.nourgad.sahtein.data.OpenFoodFacts.Product?>(null) }
     var adding by remember { mutableStateOf<Food?>(null) }
 
     Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding())) {
@@ -100,17 +106,24 @@ fun LogScreen(vm: AppVM, profile: Profile, slotId: Long, day: Long, padding: Pad
                 VerdictView(verdict)
             }
         }
-        PrimaryTabRow(selectedTabIndex = tab) {
-            listOf(S.search, S.voice, S.recent, S.custom).forEachIndexed { i, t ->
+        PrimaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
+            listOf(S.ai, S.search, S.voice, S.recent, S.custom).forEachIndexed { i, t ->
                 Tab(selected = tab == i, onClick = { tab = i }, text = { Text(tr(t)) })
             }
         }
         when (tab) {
-            0 -> SearchTab(onPick = { adding = it })
-            1 -> VoiceTab(onAddAll = { items -> vm.addMany(day, slotId, items, "voice") })
-            2 -> RecentTab(vm, onReadd = { vm.readd(day, slotId, it) }, onCopyYesterday = { vm.copyYesterday(day, slotId) })
-            3 -> CustomTab(onAdd = { n, k, p, c, f -> vm.addCustom(day, slotId, n, k, p, c, f) })
+            0 -> AiTab(vm, day, slotId, slot.name, onLogNormally = { tab = 1 })
+            1 -> SearchTab(onPick = { adding = it }, onBarcode = { barcode = it })
+            2 -> VoiceTab(onAddAll = { items -> vm.addMany(day, slotId, items, "voice") })
+            3 -> RecentTab(vm, onReadd = { vm.readd(day, slotId, it) }, onCopyYesterday = { vm.copyYesterday(day, slotId) })
+            4 -> CustomTab(onAdd = { n, k, p, c, f -> vm.addCustom(day, slotId, n, k, p, c, f) })
         }
+    }
+
+    barcode?.let { prod ->
+        BarcodeDialog(prod, onDismiss = { barcode = null }, onAdd = { grams ->
+            vm.addPer100(day, slotId, prod.name, grams, prod.kcal100, prod.p100, prod.c100, prod.f100); barcode = null
+        })
     }
 
     adding?.let { food ->
@@ -121,15 +134,30 @@ fun LogScreen(vm: AppVM, profile: Profile, slotId: Long, day: Long, padding: Pad
 }
 
 @Composable
-private fun SearchTab(onPick: (Food) -> Unit) {
+private fun SearchTab(onPick: (Food) -> Unit, onBarcode: (com.nourgad.sahtein.data.OpenFoodFacts.Product) -> Unit) {
     var q by rememberSaveable { mutableStateOf("") }
     val results = remember(q) { FoodDb.search(q) }
     val lang = LocalLang.current
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     Column {
-        OutlinedTextField(
-            q, { q = it }, Modifier.fillMaxWidth().padding(16.dp),
-            placeholder = { Text(tr(S.searchHint)) }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true,
-        )
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                q, { q = it }, Modifier.weight(1f),
+                placeholder = { Text(tr(S.searchHint)) }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true,
+            )
+            Spacer(Modifier.width(8.dp))
+            FilledTonalIconButton(onClick = {
+                GmsBarcodeScanning.getClient(ctx).startScan()
+                    .addOnSuccessListener { code ->
+                        val raw = code.rawValue ?: return@addOnSuccessListener
+                        scope.launch {
+                            val p = com.nourgad.sahtein.data.OpenFoodFacts.lookup(raw)
+                            if (p != null) onBarcode(p) else Toast.makeText(ctx, lang.t(S.notFoundBarcode), Toast.LENGTH_LONG).show()
+                        }
+                    }
+            }, modifier = Modifier.size(56.dp)) { Icon(Icons.Default.QrCodeScanner, tr(S.scanBarcode)) }
+        }
         if (results.isEmpty()) Text(tr(S.noResults), Modifier.padding(16.dp))
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
             items(results, key = { it.id }) { f ->
@@ -147,6 +175,29 @@ private fun SearchTab(onPick: (Food) -> Unit) {
             }
         }
     }
+}
+
+@Composable
+private fun BarcodeDialog(p: com.nourgad.sahtein.data.OpenFoodFacts.Product, onDismiss: () -> Unit, onAdd: (Double) -> Unit) {
+    var grams by remember(p) { mutableStateOf(p.servingG ?: 100.0) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(p.name) },
+        text = {
+            Column {
+                Text("${p.kcal100.roundToInt()} ${tr(S.kcal)} ${tr(S.per100)}", style = MaterialTheme.typography.bodySmall)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { grams = (grams - 10).coerceAtLeast(10.0) }) { Icon(Icons.Default.Remove, null) }
+                    Text("${grams.roundToInt()} ${tr(S.g)}", style = MaterialTheme.typography.titleLarge)
+                    IconButton(onClick = { grams += 10 }) { Icon(Icons.Default.Add, null) }
+                }
+                Text("${(p.kcal100 * grams / 100).roundToInt()} ${tr(S.kcal)}", fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary)
+            }
+        },
+        confirmButton = { Button(onClick = { onAdd(grams) }) { Text(tr(S.add)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr(S.cancel)) } },
+    )
 }
 
 @Composable

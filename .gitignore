@@ -8,3 +8,5 @@ captures/
 .kotlin/
 sahtein-upload.jks
 keystore.properties
+*.jks
+server/node_modules/

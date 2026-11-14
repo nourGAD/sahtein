@@ -1,15 +1,20 @@
 import java.util.Properties
 
-val keystoreProps = Properties().apply {
-    val f = rootProject.file("keystore.properties")
-    if (f.exists()) f.inputStream().use { load(it) }
-}
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
 }
+
+// Signing key details live in keystore.properties (never commit it).
+val keystoreProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
+// AI server URL comes from gradle.properties: AI_BASE_URL=https://sahtein-ai-xxxx.run.app
+val aiBaseUrl: String = (project.findProperty("AI_BASE_URL") as String?)?.trim()?.trimEnd('/') ?: ""
 
 android {
     namespace = "com.nourgad.sahtein"
@@ -19,30 +24,37 @@ android {
         applicationId = "com.nourgad.sahtein"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
+        buildConfigField("String", "AI_BASE_URL", "\"$aiBaseUrl\"")
     }
 
     signingConfigs {
         create("release") {
-            storeFile = keystoreProps.getProperty("storeFile")?.let { file(it) }
+            keystoreProps.getProperty("storeFile")?.let { storeFile = file(it) }
             storePassword = keystoreProps.getProperty("storePassword")
             keyAlias = keystoreProps.getProperty("keyAlias")
             keyPassword = keystoreProps.getProperty("keyPassword")
         }
     }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("release")
+            if (keystoreProps.getProperty("storeFile") != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 }
 
 kotlin {
@@ -74,4 +86,7 @@ dependencies {
     implementation("androidx.room:room-runtime:$room")
     implementation("androidx.room:room-ktx:$room")
     ksp("androidx.room:room-compiler:$room")
+
+    // Barcode scanning through Google Play services: no camera permission needed.
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 }

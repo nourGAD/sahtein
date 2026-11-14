@@ -70,6 +70,12 @@ fun SettingsScreen(vm: AppVM, profile: Profile, padding: PaddingValues) {
                 Text("${tr(S.protein)} ${plan.proteinG} · ${tr(S.carbs)} ${plan.carbsG} · ${tr(S.fat)} ${plan.fatG} ${tr(S.g)}")
             }
         }
+        item {
+            AppCard {
+                Text("اللغة / Language", fontWeight = FontWeight.SemiBold)
+                Segmented(listOf(true to "العربية", false to "English"), lang.arabic, { ar -> vm.setLanguage(if (ar) "ar" else "en") })
+            }
+        }
         item { SectionTitle(tr(S.profile)) }
         item {
             AppCard {

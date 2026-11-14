@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,17 +66,17 @@ fun defaultSlots(lang: LangCtx, withSnack: Boolean): List<SlotDraft> = if (withS
 
 @Composable
 fun OnboardingScreen(vm: AppVM, onRequestNotifications: () -> Unit) {
-    var step by remember { mutableIntStateOf(0) }
-    var female by remember { mutableStateOf(false) }
-    var birthYear by remember { mutableStateOf("") }
-    var height by remember { mutableStateOf("") }
-    var weight by remember { mutableStateOf("") }
-    var goal by remember { mutableStateOf("") }
-    var activity by remember { mutableStateOf(Activity.LIGHT) }
-    var pace by remember { mutableStateOf(0.5) }
-    var withSnack by remember { mutableStateOf(false) }
-    val lang = LangCtx(LangCtx.deviceIsArabic(), female)
-    var slots by remember { mutableStateOf(defaultSlots(lang, false)) }
+    var step by rememberSaveable { mutableIntStateOf(0) }
+    var female by rememberSaveable { mutableStateOf(false) }
+    var birthYear by rememberSaveable { mutableStateOf("") }
+    var height by rememberSaveable { mutableStateOf("") }
+    var weight by rememberSaveable { mutableStateOf("") }
+    var goal by rememberSaveable { mutableStateOf("") }
+    var activity by rememberSaveable { mutableStateOf(Activity.LIGHT) }
+    var pace by rememberSaveable { mutableStateOf(0.5) }
+    var withSnack by rememberSaveable { mutableStateOf(false) }
+    val lang = LangCtx(vm.isArabic(), female)
+    var slots by remember { mutableStateOf(defaultSlots(lang, withSnack)) }
     val ctx = LocalContext.current
     val total = 7
 
@@ -97,6 +98,13 @@ fun OnboardingScreen(vm: AppVM, onRequestNotifications: () -> Unit) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when (step) {
                     0 -> {
+                        // Language first, so everything after it is in the user's language.
+                        Text("اللغة / Language", style = MaterialTheme.typography.titleMedium)
+                        Segmented(listOf(true to "العربية", false to "English"), lang.arabic, { ar ->
+                            vm.setLanguage(if (ar) "ar" else "en")
+                            slots = defaultSlots(LangCtx(ar, female), withSnack)
+                        })
+                        Spacer(Modifier.height(8.dp))
                         Text("🍽️", style = MaterialTheme.typography.displayMedium)
                         Text(tr(S.welcome), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         Text(tr(S.welcomeSub), style = MaterialTheme.typography.bodyLarge)

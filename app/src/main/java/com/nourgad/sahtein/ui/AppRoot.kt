@@ -47,9 +47,18 @@ fun currentSlot(slots: List<MealSlot>): MealSlot? {
     return slots.lastOrNull { it.minuteOfDay <= now + 60 } ?: slots.firstOrNull()
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppRoot(vm: AppVM, openRequest: String?, onOpenHandled: () -> Unit, requestNotifications: () -> Unit) {
+    // The user's chosen language decides right-to-left or left-to-right everywhere.
+    val dir = if (vm.isArabic()) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr
+    CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides dir) {
+        AppRootContent(vm, openRequest, onOpenHandled, requestNotifications)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () -> Unit, requestNotifications: () -> Unit) {
     val state by vm.profile.collectAsStateWithLifecycle()
     if (!state.loaded) { Box(Modifier.fillMaxSize()); return }
     val profile = state.profile
@@ -57,7 +66,7 @@ fun AppRoot(vm: AppVM, openRequest: String?, onOpenHandled: () -> Unit, requestN
         OnboardingScreen(vm, requestNotifications)
         return
     }
-    val lang = LangCtx(LangCtx.deviceIsArabic(), profile.female)
+    val lang = LangCtx(vm.isArabic(), profile.female)
     val nav = rememberNavController()
     val slots by vm.slots.collectAsStateWithLifecycle()
     val entry by nav.currentBackStackEntryAsState()
@@ -65,11 +74,17 @@ fun AppRoot(vm: AppVM, openRequest: String?, onOpenHandled: () -> Unit, requestN
     val topRoute = route.substringBefore('/')
     var place by rememberSaveable { mutableStateOf(Place.GYM) }
 
+    // Open the AI tab first while AI is available; otherwise go straight to normal search.
+    fun defaultTab(): Int = if (!vm.ai.configured || vm.aiQuota.value?.available == false) 1 else 0
+    LaunchedEffect(Unit) { vm.refreshQuota() }
+
     LaunchedEffect(openRequest, slots) {
         val req = openRequest ?: return@LaunchedEffect
         if (slots.isEmpty()) return@LaunchedEffect
         when {
-            req.startsWith("log:") -> nav.navigate("log/${req.removePrefix("log:")}/${vm.today()}/1")
+            req == "ai" -> currentSlot(slots)?.let { nav.navigate("log/${it.id}/${vm.today()}/0") }
+            req == "log" -> currentSlot(slots)?.let { nav.navigate("log/${it.id}/${vm.today()}/${defaultTab()}") }
+            req.startsWith("log:") -> nav.navigate("log/${req.removePrefix("log:")}/${vm.today()}/${defaultTab()}")
             req == "summary" -> nav.navigate("summary/${vm.today()}")
         }
         onOpenHandled()
@@ -98,7 +113,7 @@ fun AppRoot(vm: AppVM, openRequest: String?, onOpenHandled: () -> Unit, requestN
                     navItem(nav, topRoute, "history", Icons.Default.CalendarMonth, lang.t(S.history))
                     NavigationBarItem(
                         selected = topRoute == "log",
-                        onClick = { currentSlot(slots)?.let { nav.navigate("log/${it.id}/${vm.today()}/0") } },
+                        onClick = { currentSlot(slots)?.let { nav.navigate("log/${it.id}/${vm.today()}/${defaultTab()}") } },
                         icon = { Icon(Icons.Default.AddCircle, null) },
                         label = { Text(lang.t(S.log)) },
                     )
@@ -110,13 +125,14 @@ fun AppRoot(vm: AppVM, openRequest: String?, onOpenHandled: () -> Unit, requestN
             NavHost(nav, startDestination = "today") {
                 composable("today") {
                     TodayScreen(vm, profile, padding,
-                        onLog = { nav.navigate("log/$it/${vm.today()}/0") },
+                        onLog = { nav.navigate("log/$it/${vm.today()}/${defaultTab()}") },
+                        onQuick = { tab -> currentSlot(slots)?.let { nav.navigate("log/${it.id}/${vm.today()}/$tab") } },
                         onSummary = { nav.navigate("summary/${vm.today()}") })
                 }
-                composable("log/{slot}/{day}/{voice}") { e ->
+                composable("log/{slot}/{day}/{tab}") { e ->
                     val a = e.arguments
                     LogScreen(vm, profile, a?.getString("slot")?.toLongOrNull() ?: 0, a?.getString("day")?.toLongOrNull() ?: vm.today(),
-                        padding, startWithVoice = a?.getString("voice") == "1")
+                        padding, startTab = a?.getString("tab")?.toIntOrNull() ?: 1)
                 }
                 composable("summary/{day}") { e ->
                     SummaryScreen(vm, profile, e.arguments?.getString("day")?.toLongOrNull() ?: vm.today(), padding)
@@ -126,7 +142,7 @@ fun AppRoot(vm: AppVM, openRequest: String?, onOpenHandled: () -> Unit, requestN
                 }
                 composable("day/{day}") { e ->
                     val day = e.arguments?.getString("day")?.toLongOrNull() ?: vm.today()
-                    DayScreen(vm, profile, day, padding, onLog = { slot -> nav.navigate("log/$slot/$day/0") })
+                    DayScreen(vm, profile, day, padding, onLog = { slot -> nav.navigate("log/$slot/$day/${defaultTab()}") })
                 }
                 composable("week/{start}") { e ->
                     WeekScreen(vm, profile, e.arguments?.getString("start")?.toLongOrNull() ?: vm.today(), padding)
