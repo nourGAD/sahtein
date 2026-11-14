@@ -81,7 +81,8 @@ export function createHandler(cfg, store, gemini = callGemini) {
   return async function handler(req, res) {
     try {
       const url = new URL(req.url, 'http://x');
-      if (req.method === 'GET' && url.pathname === '/healthz') return send(res, 200, { ok: true, model: cfg.model });
+      // Note: Cloud Run reserves paths ending in "z" (like /healthz), so /health is the public check.
+      if (req.method === 'GET' && (url.pathname === '/health' || url.pathname === '/healthz')) return send(res, 200, { ok: true, model: cfg.model });
 
       const installId = String(req.headers['x-install-id'] || '');
       if (!UUID.test(installId)) return send(res, 400, { error: 'bad_install_id' });

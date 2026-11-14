@@ -74,7 +74,7 @@ At the end it prints **Service URL** like `https://sahtein-ai-xxxxx-ew.a.run.app
 ```bash
 URL=https://sahtein-ai-xxxxx-ew.a.run.app        # your Service URL
 ID=123e4567-e89b-12d3-a456-426614174000
-curl $URL/healthz
+curl $URL/health
 curl -H "x-install-id: $ID" $URL/v1/quota
 curl -X POST -H "x-install-id: $ID" -H "content-type: application/json" \
   -d '{"mode":"text","text":"طبق كشري كبير وكانز بيبسي","meal":"Lunch"}' $URL/v1/analyze

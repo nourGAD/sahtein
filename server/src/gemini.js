@@ -159,6 +159,10 @@ export async function callGemini({ apiKey, model, userText, imageBase64, fetchIm
   } finally {
     clearTimeout(timer);
   }
+  if (res.status === 402) {
+    // Billing/prepaid credits are used up: treat like the daily limit, so users get "come back tomorrow".
+    throw new QuotaExhaustedError('Gemini billing credits depleted', true);
+  }
   if (res.status === 429) {
     const detail = await res.text();
     // Daily quota -> AI rests until tomorrow; per-minute quota -> just busy, try again shortly.

@@ -94,3 +94,12 @@ test('next reset is in the future and within 24h', () => {
   const t = new Date(nextReset('Africa/Cairo')).getTime() - Date.now();
   assert.ok(t > 0 && t <= 86400e3);
 });
+
+test('billing 402 from Gemini rests the app for the day', async () => {
+  const { callGemini } = await import('../src/gemini.js');
+  const fakeFetch = async () => new Response('{"error":{"code":402}}', { status: 402 });
+  await assert.rejects(
+    callGemini({ apiKey: 'k', model: 'm', userText: 'x', fetchImpl: fakeFetch }),
+    (e) => e instanceof QuotaExhaustedError && e.daily === true,
+  );
+});
