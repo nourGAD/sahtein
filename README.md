@@ -43,3 +43,13 @@ ui/       Compose screens: Onboarding, Today, Log, History/Week, Workouts, Progr
 
 ## Next (from the spec)
 Firebase sync/backup, barcode scanner (ML Kit + Open Food Facts), a home-screen widget, the body-map picker, curated YouTube video IDs, and nutritionist review of the food DB. After that comes the AI update (photo logging, AI parsing).
+
+## Release build on GitHub (no PC needed)
+1. One time, add the signing secrets: repo **Settings → Secrets and variables → Actions → New repository secret**:
+   - `KEYSTORE_BASE64`: in PowerShell, inside the project folder, run
+     `[Convert]::ToBase64String([IO.File]::ReadAllBytes("sahtein-upload.jks")) | Set-Clipboard` and paste
+   - `KEYSTORE_PASSWORD`, `KEY_ALIAS` (= `upload`), `KEY_PASSWORD`
+2. **Actions → Build Play Store bundle (.aab) → Run workflow** → version code (higher than the last upload) → Run.
+3. Download **sahtein-aab** from the finished run: `app-release.aab` + `mapping.txt`.
+
+Privacy policy: https://nourgad.github.io/portfolio/sahtein/privacy.html
