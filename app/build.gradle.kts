@@ -90,4 +90,6 @@ dependencies {
 
     // Barcode scanning through Google Play services: no camera permission needed.
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    // The code scanner pulls an old Fragment library; activity-result APIs need Fragment 1.3+.
+    implementation("androidx.fragment:fragment-ktx:1.8.8")
 }
