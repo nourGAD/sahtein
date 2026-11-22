@@ -14,7 +14,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
       - name: Build debug APK
         run: ./gradlew assembleDebug lintVitalRelease --stacktrace
+      # Only keep the test APK when the workflow is started by hand (saves the free artifact storage).
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
         with:
           name: sahtein-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+          retention-days: 3

@@ -9,7 +9,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.ShowChart
+import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -121,7 +121,7 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
                         label = { Text(lang.t(S.log)) },
                     )
                     navItem(nav, topRoute, "workouts", Icons.Default.FitnessCenter, lang.t(S.workouts))
-                    navItem(nav, topRoute, "progress", Icons.Default.ShowChart, lang.t(S.progress))
+                    navItem(nav, topRoute, "progress", Icons.AutoMirrored.Filled.ShowChart, lang.t(S.progress))
                 }
             },
         ) { padding ->
