@@ -45,6 +45,7 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 @Composable
 fun HistoryScreen(vm: AppVM, profile: Profile, padding: PaddingValues, onDay: (Long) -> Unit, onWeek: (Long) -> Unit) {
@@ -59,6 +60,20 @@ fun HistoryScreen(vm: AppVM, profile: Profile, padding: PaddingValues, onDay: (L
         Stats.allDays(logs, slots, plan, profile, sessions).associateBy { it.day }
     }
     val today = LocalDate.now()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val weights by vm.weights.collectAsStateWithLifecycle()
+    val water by vm.water.collectAsStateWithLifecycle()
+    val measurements by vm.measurements.collectAsStateWithLifecycle()
+    val pdfLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri ->
+        if (uri != null) scope.launch {
+            runCatching {
+                MonthlyReport.write(ctx, uri, month, lang, profile, slots, logs, sessions, weights, water, measurements, vm.settings.value)
+            }.onSuccess { android.widget.Toast.makeText(ctx, lang.t(S.reportSaved), android.widget.Toast.LENGTH_SHORT).show() }
+        }
+    }
 
     LazyColumn(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
@@ -68,6 +83,9 @@ fun HistoryScreen(vm: AppVM, profile: Profile, padding: PaddingValues, onDay: (L
             Button(onClick = { onWeek(Weekly.weekStart(today).toEpochDay()) }, modifier = Modifier.fillMaxWidth()) {
                 Text("📊 ${tr(S.weeklyReport)}")
             }
+            androidx.compose.material3.OutlinedButton(
+                onClick = { pdfLauncher.launch("sahtein-${month}.pdf") }, modifier = Modifier.fillMaxWidth(),
+            ) { Text("📄 ${tr(S.monthlyReport)} · ${month.format(DateTimeFormatter.ofPattern("MMMM"))}") }
         }
         item {
             AppCard {
@@ -158,6 +176,7 @@ fun DayScreen(vm: AppVM, profile: Profile, day: Long, padding: PaddingValues, on
             MealCard(slots[i], slots, dayLogs, target, plan, lang, onAdd = { onLog(slots[i].id) }, onDelete = { vm.deleteLog(it) },
                 emoji = mealEmoji(i, slots.size))
         }
+        item { OtherLogsCard(orphanLogs(dayLogs, slots), lang, onDelete = { vm.deleteLog(it) }) }
     }
 }
 

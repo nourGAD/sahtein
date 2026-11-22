@@ -16,18 +16,26 @@ import androidx.core.content.ContextCompat
 import com.nourgad.sahtein.MainActivity
 import com.nourgad.sahtein.R
 import com.nourgad.sahtein.data.AppDb
+import com.nourgad.sahtein.data.Prefs
+import com.nourgad.sahtein.data.Repo
 import com.nourgad.sahtein.data.Stats
 import com.nourgad.sahtein.data.todayEpoch
+import com.nourgad.sahtein.data.waterSchedule
+import com.nourgad.sahtein.data.waterTarget
 import com.nourgad.sahtein.domain.LangCtx
 import com.nourgad.sahtein.domain.S
+import com.nourgad.sahtein.domain.Tips
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import java.time.DayOfWeek
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.time.temporal.TemporalAdjusters
 
 object Alarms {
     const val CHANNEL = "meals"
+    const val CHANNEL_WATER = "water"
     const val EXTRA_TYPE = "type"
     const val EXTRA_SLOT = "slot"
     const val EXTRA_OPEN = "open"
@@ -38,14 +46,34 @@ object Alarms {
     const val SUMMARY = "summary"
     const val ACTION_SNOOZE = "snooze"
     const val ACTION_SKIP = "skip"
+    const val WATER = "water"
+    const val ACTION_WATER = "water_add"
+    const val TIP = "tip"
+    const val MEASURE = "measure"
+    const val SUPPLEMENT = "supp"
+    const val ACTION_TAKEN = "supp_taken"
 
     private const val SUMMARY_CODE = 900_000
+    private const val WATER_CODE = 910_001
+    private const val TIP_CODE = 910_002
+    private const val MEASURE_CODE = 910_003
+    private const val WATER_ACTION_CODE = 910_004
+    private const val SUPP_BASE = 920_000
+
+    const val NOTIF_WATER = 5001
+    const val NOTIF_TIP = 5002
+    const val NOTIF_MEASURE = 5003
+    const val NOTIF_SUPP_BASE = 6000
 
     fun createChannel(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
-        val arabic = com.nourgad.sahtein.data.Prefs.isArabic(context)
+        val arabic = Prefs.isArabic(context)
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL, if (arabic) "تنبيهات الوجبات" else "Meal reminders", NotificationManager.IMPORTANCE_HIGH)
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_WATER, if (arabic) "الماية والمكملات والنصايح" else "Water, supplements & tips",
+                NotificationManager.IMPORTANCE_DEFAULT)
         )
     }
 
@@ -73,9 +101,20 @@ object Alarms {
     }
 
     private fun nextAt(minuteOfDay: Int): Long {
+        val m = ((minuteOfDay % 1440) + 1440) % 1440
         val now = LocalDateTime.now()
-        var t = now.toLocalDate().atTime(minuteOfDay / 60, minuteOfDay % 60)
+        var t = now.toLocalDate().atTime(m / 60, m % 60)
         if (!t.isAfter(now)) t = t.plusDays(1)
+        return t.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    }
+
+    /** Next of several daily times (minute of day). */
+    private fun nextOf(minutes: List<Int>): Long? = minutes.minOfOrNull { nextAt(it) }
+
+    private fun nextWeekly(day: DayOfWeek, minuteOfDay: Int): Long {
+        val now = LocalDateTime.now()
+        var t = now.toLocalDate().with(TemporalAdjusters.nextOrSame(day)).atTime(minuteOfDay / 60, minuteOfDay % 60)
+        if (!t.isAfter(now)) t = t.plusWeeks(1)
         return t.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
     }
 
@@ -83,11 +122,29 @@ object Alarms {
         val dao = AppDb.get(context).dao()
         val profile = dao.profileNow() ?: return
         val am = context.getSystemService(AlarmManager::class.java)
+        val s = Prefs.settings(context)
+
         for (slot in dao.slotsNow()) {
             val pi = pending(context, code(slot.id, 1), MEAL, slot.id)
-            if (slot.reminderOn) setAt(context, nextAt(slot.minuteOfDay), pi) else am.cancel(pi)
+            if (slot.reminderOn) setAt(context, nextAt(slot.minuteOfDay - slot.remindBefore), pi) else am.cancel(pi)
         }
         setAt(context, nextAt(profile.summaryMinute), pending(context, SUMMARY_CODE, SUMMARY, 0))
+
+        val water = pending(context, WATER_CODE, WATER, 0)
+        if (s.waterOn) {
+            nextOf(waterSchedule(s, waterTarget(s, profile.currentWeight)))?.let { setAt(context, it, water) }
+        } else am.cancel(water)
+
+        val tip = pending(context, TIP_CODE, TIP, 0)
+        if (s.tipsOn) setAt(context, nextAt(s.tipMinute), tip) else am.cancel(tip)
+
+        val measure = pending(context, MEASURE_CODE, MEASURE, 0)
+        if (s.measurementsOn) setAt(context, nextWeekly(DayOfWeek.FRIDAY, s.measureMinute), measure) else am.cancel(measure)
+
+        for (sup in dao.supplementsNow()) {
+            val pi = pending(context, SUPP_BASE + sup.id.toInt(), SUPPLEMENT, sup.id)
+            if (s.supplementsOn && sup.enabled) setAt(context, nextAt(sup.minuteOfDay), pi) else am.cancel(pi)
+        }
     }
 
     fun scheduleIn(context: Context, slotId: Long, type: String, minutes: Int) {
@@ -99,14 +156,23 @@ object Alarms {
         context.getSystemService(AlarmManager::class.java).cancel(pending(context, code(slotId, 2), FOLLOW_UP, slotId))
     }
 
+    fun cancelSupplement(context: Context, id: Long) {
+        context.getSystemService(AlarmManager::class.java).cancel(pending(context, SUPP_BASE + id.toInt(), SUPPLEMENT, id))
+    }
+
     suspend fun cancelAll(context: Context) {
         val am = context.getSystemService(AlarmManager::class.java)
-        for (slot in AppDb.get(context).dao().slotsNow()) {
+        val dao = AppDb.get(context).dao()
+        for (slot in dao.slotsNow()) {
             am.cancel(pending(context, code(slot.id, 1), MEAL, slot.id))
             am.cancel(pending(context, code(slot.id, 2), FOLLOW_UP, slot.id))
             am.cancel(pending(context, code(slot.id, 3), SNOOZED, slot.id))
         }
+        for (sup in dao.supplementsNow()) cancelSupplement(context, sup.id)
         am.cancel(pending(context, SUMMARY_CODE, SUMMARY, 0))
+        am.cancel(pending(context, WATER_CODE, WATER, 0))
+        am.cancel(pending(context, TIP_CODE, TIP, 0))
+        am.cancel(pending(context, MEASURE_CODE, MEASURE, 0))
     }
 
     fun canNotify(context: Context): Boolean =
@@ -124,8 +190,13 @@ object Alarms {
         val i = Intent(context, MealAlarmReceiver::class.java)
             .putExtra(EXTRA_TYPE, action).putExtra(EXTRA_SLOT, slotId)
             .setAction("sahtein.$action.$slotId")
-        return PendingIntent.getBroadcast(context, code(slotId, if (action == ACTION_SNOOZE) 4 else 5), i,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val requestCode = when (action) {
+            ACTION_WATER -> WATER_ACTION_CODE
+            ACTION_TAKEN -> SUPP_BASE + 5000 + slotId.toInt()
+            ACTION_SNOOZE -> code(slotId, 4)
+            else -> code(slotId, 5)
+        }
+        return PendingIntent.getBroadcast(context, requestCode, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 }
 
@@ -146,22 +217,29 @@ class MealAlarmReceiver : BroadcastReceiver() {
     private suspend fun handle(context: Context, type: String, slotId: Long) {
         val dao = AppDb.get(context).dao()
         val profile = dao.profileNow() ?: return
-        val lang = LangCtx(com.nourgad.sahtein.data.Prefs.isArabic(context), profile.female)
+        val lang = LangCtx(Prefs.isArabic(context), profile.female)
         val nm = NotificationManagerCompat.from(context)
         val notifId = slotId.toInt() + 1
+        val today = todayEpoch()
         when (type) {
             Alarms.MEAL, Alarms.SNOOZED -> {
                 val slot = dao.slot(slotId) ?: return
-                if (dao.logsForNow(todayEpoch()).none { it.slotId == slotId }) {
-                    notify(context, notifId, slot.name + lang.t(S.mealTime), lang.t(S.speak), "log:$slotId", slotId, lang, withActions = true)
-                    Alarms.scheduleIn(context, slotId, Alarms.FOLLOW_UP, 60)
+                if (dao.logsForNow(today).none { it.slotId == slotId }) {
+                    val title = if (type == Alarms.MEAL && slot.remindBefore > 0) {
+                        lang.pick("${slot.name} in ${slot.remindBefore} min 🍽️", "${slot.name} كمان ${slot.remindBefore} دقيقة 🍽️")
+                    } else slot.name + lang.t(S.mealTime)
+                    notify(context, notifId, title, lang.t(S.speak), "log:$slotId", Alarms.CHANNEL) {
+                        addAction(0, lang.t(S.snooze), Alarms.actionIntent(context, Alarms.ACTION_SNOOZE, slotId))
+                        addAction(0, lang.t(S.skipped), Alarms.actionIntent(context, Alarms.ACTION_SKIP, slotId))
+                    }
+                    Alarms.scheduleIn(context, slotId, Alarms.FOLLOW_UP, 60 + if (type == Alarms.MEAL) slot.remindBefore else 0)
                 }
                 if (type == Alarms.MEAL) Alarms.scheduleAll(context) // next day's alarm
             }
             Alarms.FOLLOW_UP -> {
                 val slot = dao.slot(slotId) ?: return
-                if (dao.logsForNow(todayEpoch()).none { it.slotId == slotId }) {
-                    notify(context, notifId, "${lang.t(S.followUp)} ${slot.name}", lang.t(S.speak), "log:$slotId", slotId, lang, withActions = false)
+                if (dao.logsForNow(today).none { it.slotId == slotId }) {
+                    notify(context, notifId, "${lang.t(S.followUp)} ${slot.name}", lang.t(S.speak), "log:$slotId", Alarms.CHANNEL)
                 }
             }
             Alarms.ACTION_SNOOZE -> {
@@ -174,34 +252,76 @@ class MealAlarmReceiver : BroadcastReceiver() {
                 Alarms.cancelFollowUp(context, slotId)
             }
             Alarms.SUMMARY -> {
-                val today = todayEpoch()
                 val logs = dao.logsForNow(today)
                 if (logs.isNotEmpty()) {
                     val plan = profile.plan()
                     val st = Stats.day(today, logs, dao.slotsNow(), plan, profile, emptyList())
                     val body = "${st.kcal.toInt()} / ${plan.targetKcal} ${lang.t(S.kcal)} · ${lang.t(S.protein)} ${st.protein.toInt()}/${plan.proteinG} ${lang.t(S.g)}"
-                    notify(context, 777, lang.t(S.dailySummary), body, "summary", 0, lang, withActions = false)
+                    notify(context, 777, lang.t(S.dailySummary), body, "summary", Alarms.CHANNEL)
                 }
                 Alarms.scheduleAll(context)
+            }
+            Alarms.WATER -> {
+                val s = Prefs.settings(context)
+                val target = waterTarget(s, profile.currentWeight)
+                val drunk = dao.waterForDay(today)
+                if (s.waterOn && drunk < target) {
+                    notify(context, Alarms.NOTIF_WATER, lang.t(S.waterTime), "$drunk / $target ml 💧", "water", Alarms.CHANNEL_WATER) {
+                        addAction(0, "+${s.cupMl} ml", Alarms.actionIntent(context, Alarms.ACTION_WATER, 0))
+                    }
+                }
+                Alarms.scheduleAll(context)
+            }
+            Alarms.ACTION_WATER -> {
+                val s = Prefs.settings(context)
+                Repo(context).addWater(s.cupMl)
+                nm.cancel(Alarms.NOTIF_WATER)
+                com.nourgad.sahtein.widget.TodayWidget.refresh(context)
+            }
+            Alarms.TIP -> {
+                if (Prefs.settings(context).tipsOn) {
+                    val tip = Tips.forDay(today)
+                    notify(context, Alarms.NOTIF_TIP, "💡 ${lang.t(S.tipOfDay)}", lang.t(tip), "home", Alarms.CHANNEL_WATER, bigText = lang.t(tip))
+                }
+                Alarms.scheduleAll(context)
+            }
+            Alarms.MEASURE -> {
+                if (Prefs.settings(context).measurementsOn) {
+                    notify(context, Alarms.NOTIF_MEASURE, lang.t(S.measureTime), lang.t(S.measureBody), "measure", Alarms.CHANNEL_WATER)
+                }
+                Alarms.scheduleAll(context)
+            }
+            Alarms.SUPPLEMENT -> {
+                val sup = dao.supplement(slotId) ?: return
+                if (Prefs.settings(context).supplementsOn && sup.enabled && dao.supplementTaken(today, sup.id) == 0) {
+                    notify(context, Alarms.NOTIF_SUPP_BASE + sup.id.toInt(), "💊 ${sup.name}",
+                        listOf(sup.dose, lang.t(S.suppTime)).filter { it.isNotBlank() }.joinToString(" · "), "supplements", Alarms.CHANNEL_WATER) {
+                        addAction(0, lang.t(S.taken), Alarms.actionIntent(context, Alarms.ACTION_TAKEN, sup.id))
+                    }
+                }
+                Alarms.scheduleAll(context)
+            }
+            Alarms.ACTION_TAKEN -> {
+                Repo(context).takeSupplement(slotId)
+                nm.cancel(Alarms.NOTIF_SUPP_BASE + slotId.toInt())
             }
         }
     }
 
     private fun notify(
-        context: Context, id: Int, title: String, body: String, open: String, slotId: Long, lang: LangCtx, withActions: Boolean,
+        context: Context, id: Int, title: String, body: String, open: String, channel: String,
+        bigText: String? = null, extra: NotificationCompat.Builder.() -> Unit = {},
     ) {
         if (!Alarms.canNotify(context)) return
-        val b = NotificationCompat.Builder(context, Alarms.CHANNEL)
+        val b = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(body)
             .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(if (channel == Alarms.CHANNEL) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
             .setContentIntent(Alarms.openAppIntent(context, open, id))
-        if (withActions) {
-            b.addAction(0, lang.t(S.snooze), Alarms.actionIntent(context, Alarms.ACTION_SNOOZE, slotId))
-            b.addAction(0, lang.t(S.skipped), Alarms.actionIntent(context, Alarms.ACTION_SKIP, slotId))
-        }
+        if (bigText != null) b.setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
+        b.extra()
         try {
             NotificationManagerCompat.from(context).notify(id, b.build())
         } catch (_: SecurityException) {

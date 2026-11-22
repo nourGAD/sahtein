@@ -8,6 +8,15 @@ import androidx.lifecycle.viewModelScope
 import com.nourgad.sahtein.data.AiClient
 import com.nourgad.sahtein.data.AiItem
 import com.nourgad.sahtein.data.AiQuota
+import com.nourgad.sahtein.data.AppSettings
+import com.nourgad.sahtein.data.Extra
+import com.nourgad.sahtein.data.Measurement
+import com.nourgad.sahtein.data.Prefs
+import com.nourgad.sahtein.data.Recipe
+import com.nourgad.sahtein.data.RecipeItem
+import com.nourgad.sahtein.data.Supplement
+import com.nourgad.sahtein.data.SupplementLog
+import com.nourgad.sahtein.data.WaterLog
 import com.nourgad.sahtein.data.FoodLog
 import com.nourgad.sahtein.data.MealSlot
 import com.nourgad.sahtein.data.Profile
@@ -64,6 +73,93 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     }
     val aiQuota = mutableStateOf<AiQuota?>(null)
 
+    // ---------- v0.3: extras ----------
+    val settings = mutableStateOf(Prefs.settings(app))
+    val water: StateFlow<List<WaterLog>> = dao.water().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val supplements: StateFlow<List<Supplement>> = dao.supplements().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val supplementLogs: StateFlow<List<SupplementLog>> = dao.supplementLogs().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val measurements: StateFlow<List<Measurement>> = dao.measurements().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val recipes: StateFlow<List<Recipe>> = dao.recipes().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val recipeItems: StateFlow<List<RecipeItem>> = dao.recipeItems().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Change settings, save them and re-plan every reminder. */
+    fun updateSettings(change: (AppSettings) -> AppSettings) {
+        val new = change(settings.value)
+        settings.value = new
+        Prefs.saveSettings(getApplication(), new)
+        viewModelScope.launch { Alarms.scheduleAll(getApplication()) }
+    }
+
+    fun setRamadan(on: Boolean, names: Triple<String, String, String>) {
+        updateSettings { it.copy(ramadanOn = on) }
+        viewModelScope.launch { repo.setRamadan(on, settings.value, names) }
+    }
+
+    fun turnOn(extra: Extra) = when (extra) {
+        Extra.WATER -> updateSettings { it.copy(waterOn = true) }
+        Extra.TIPS -> updateSettings { it.copy(tipsOn = true) }
+        Extra.CHALLENGES -> updateSettings { it.copy(challengesOn = true) }
+        Extra.SUPPLEMENTS -> updateSettings { it.copy(supplementsOn = true) }
+        Extra.MEASUREMENTS -> updateSettings { it.copy(measurementsOn = true) }
+        Extra.RAMADAN -> Unit // needs the iftar time: handled in Settings
+    }
+
+    /** Hide a "try this" suggestion for a week. */
+    fun snoozeSuggestion(extra: Extra) {
+        Prefs.hideSuggestion(getApplication(), extra, todayEpoch() + 7)
+        suggestionTick.value++
+    }
+    val suggestionTick = mutableStateOf(0)
+    fun suggestionHidden(extra: Extra): Boolean = Prefs.suggestionHiddenUntil(getApplication(), extra) > todayEpoch()
+
+    fun addWater(ml: Int) = viewModelScope.launch { repo.addWater(ml); TodayWidget.refresh(getApplication()) }
+    fun deleteWater(w: WaterLog) = viewModelScope.launch { repo.deleteWater(w) }
+
+    fun saveSupplement(s: Supplement) = viewModelScope.launch { repo.saveSupplement(s) }
+    fun deleteSupplement(s: Supplement) = viewModelScope.launch { repo.deleteSupplement(s) }
+    fun toggleSupplement(id: Long, taken: Boolean) = viewModelScope.launch {
+        if (taken) repo.takeSupplement(id) else repo.untakeSupplement(id)
+    }
+
+    fun saveMeasurement(m: Measurement) = viewModelScope.launch { repo.saveMeasurement(m) }
+    fun deleteMeasurement(m: Measurement) = viewModelScope.launch { repo.deleteMeasurement(m) }
+
+    fun saveRecipe(r: Recipe, items: List<RecipeItem>, onSaved: (Long) -> Unit = {}) =
+        viewModelScope.launch { onSaved(repo.saveRecipe(r, items)) }
+    fun deleteRecipe(id: Long) = viewModelScope.launch { repo.deleteRecipe(id) }
+
+    /** Logs [servings] of a saved recipe into a meal. */
+    fun logRecipe(day: Long, slotId: Long, recipe: Recipe, items: List<RecipeItem>, servings: Double) = viewModelScope.launch {
+        val k = servings / recipe.servings.coerceAtLeast(1)
+        repo.addLogs(listOf(FoodLog(
+            epochDay = day, slotId = slotId, foodId = "recipe:${recipe.id}", name = "${recipe.name}|${recipe.name}",
+            qty = servings, unit = "serving", grams = items.sumOf { it.grams } * k,
+            kcal = items.sumOf { it.kcal } * k, protein = items.sumOf { it.protein } * k,
+            carbs = items.sumOf { it.carbs } * k, fat = items.sumOf { it.fat } * k, method = "recipe",
+        )))
+        Alarms.cancelFollowUp(getApplication(), slotId)
+    }
+
+    fun logIdea(day: Long, slotId: Long, idea: com.nourgad.sahtein.domain.MealIdea) = viewModelScope.launch {
+        repo.addLogs(idea.items.mapNotNull { i ->
+            com.nourgad.sahtein.domain.FoodDb.byId[i.foodId]?.let { repo.foodLog(day, slotId, it, i.qty, i.unit, "idea") }
+        })
+        Alarms.cancelFollowUp(getApplication(), slotId)
+    }
+
+    fun exportBackup(uri: android.net.Uri, done: (Boolean) -> Unit) = viewModelScope.launch {
+        done(runCatching { com.nourgad.sahtein.data.Backup.export(getApplication(), uri) }.isSuccess)
+    }
+
+    fun importBackup(uri: android.net.Uri, done: (Boolean) -> Unit) = viewModelScope.launch {
+        val ok = runCatching { com.nourgad.sahtein.data.Backup.import(getApplication(), uri) }.getOrDefault(false)
+        if (ok) {
+            settings.value = Prefs.settings(getApplication())
+            language.value = Prefs.language(getApplication())
+        }
+        done(ok)
+    }
+
     init {
         // Keep the home-screen widget in sync with what's logged.
         viewModelScope.launch { allLogs.collect { TodayWidget.refresh(getApplication()) } }
@@ -117,7 +213,7 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     fun copyYesterday(day: Long, slotId: Long) = viewModelScope.launch { repo.copyFromDay(day - 1, day, slotId) }
     fun deleteLog(log: FoodLog) = viewModelScope.launch { repo.deleteLog(log) }
     fun logWeight(kg: Double) = viewModelScope.launch { repo.logWeight(kg) }
-    fun wipe() = viewModelScope.launch { repo.wipe() }
+    fun wipe() = viewModelScope.launch { repo.wipe(); Prefs.saveSettings(getApplication(), AppSettings()); settings.value = AppSettings() }
 
     // ---------- Active workout ----------
     val activeTitle = mutableStateOf("")

@@ -91,10 +91,85 @@ class Repo(private val context: Context) {
     suspend fun lastSets(exerciseId: String) = dao.lastSetsFor(exerciseId)
 
     suspend fun wipe() {
+        Alarms.cancelAll(context) // before deleting the slots, so their alarms can be found
         db.withTransaction {
             dao.clearLogs(); dao.clearWeights(); dao.clearSessions(); dao.clearSets(); dao.clearSlots(); dao.clearProfile()
+            dao.clearWater(); dao.clearSupplements(); dao.clearSupplementLogs(); dao.clearMeasurements()
+            dao.clearRecipes(); dao.clearAllRecipeItems()
         }
-        Alarms.cancelAll(context)
+        java.io.File(context.filesDir, "progress").deleteRecursively()
+    }
+
+    // ---------- water ----------
+    suspend fun addWater(ml: Int, day: Long = todayEpoch()) = dao.insertWater(WaterLog(epochDay = day, ml = ml))
+    suspend fun deleteWater(w: WaterLog) = dao.deleteWater(w)
+
+    // ---------- supplements ----------
+    suspend fun saveSupplement(s: Supplement) { dao.saveSupplement(s); Alarms.scheduleAll(context) }
+    suspend fun deleteSupplement(s: Supplement) { Alarms.cancelSupplement(context, s.id); dao.deleteSupplement(s) }
+
+    /** Marks a supplement as taken today; a protein shake also goes into the food log. */
+    suspend fun takeSupplement(id: Long, day: Long = todayEpoch()) {
+        if (dao.supplementTaken(day, id) > 0) return
+        val s = dao.supplement(id) ?: return
+        dao.insertSupplementLog(SupplementLog(epochDay = day, supplementId = id))
+        val food = com.nourgad.sahtein.domain.FoodDb.byId[s.foodId]
+        if (food != null) {
+            val slot = currentSlotFor(dao.slotsNow())
+            if (slot != null) dao.insertLogs(listOf(foodLog(day, slot.id, food, s.qty, food.units.first().first, "supplement")))
+        }
+    }
+
+    suspend fun untakeSupplement(id: Long, day: Long = todayEpoch()) = dao.untakeSupplement(day, id)
+
+    // ---------- measurements ----------
+    suspend fun saveMeasurement(m: Measurement) = dao.saveMeasurement(m)
+    suspend fun deleteMeasurement(m: Measurement) {
+        m.photoPath?.let { java.io.File(it).delete() }
+        dao.deleteMeasurement(m)
+    }
+
+    // ---------- recipes ----------
+    suspend fun saveRecipe(recipe: Recipe, items: List<RecipeItem>): Long = db.withTransaction {
+        val id = if (recipe.id == 0L) dao.insertRecipe(recipe) else { dao.updateRecipe(recipe); recipe.id }
+        dao.clearRecipeItems(id)
+        dao.insertRecipeItems(items.map { it.copy(id = 0, recipeId = id) })
+        id
+    }
+
+    suspend fun deleteRecipe(id: Long) = db.withTransaction { dao.clearRecipeItems(id); dao.deleteRecipe(id) }
+
+    // ---------- Ramadan mode: swap the meal plan, keep the normal one to restore later ----------
+    suspend fun setRamadan(on: Boolean, settings: AppSettings, names: Triple<String, String, String>) {
+        val current = dao.slotsNow()
+        if (on) {
+            val iftar = settings.iftarMinute
+            val snack = (iftar + 180) % 1440
+            val suhoor = settings.suhoorMinute
+            val already = current.firstOrNull { it.name == names.first }
+            if (already != null) {
+                // Already in Ramadan mode: only move the times, keep the meals (and their logs).
+                current.forEach { slot ->
+                    val m = when (slot.name) { names.first -> iftar; names.second -> snack; names.third -> suhoor; else -> slot.minuteOfDay }
+                    dao.updateSlot(slot.copy(minuteOfDay = m))
+                }
+                Alarms.scheduleAll(context)
+                return
+            }
+            Prefs.saveNormalSlots(context, current)
+            db.withTransaction {
+                dao.clearSlots()
+                dao.insertSlots(listOf(
+                    MealSlot(name = names.first, minuteOfDay = iftar, pct = 50, sortOrder = 0, remindBefore = 15),
+                    MealSlot(name = names.second, minuteOfDay = snack, pct = 15, sortOrder = 1),
+                    MealSlot(name = names.third, minuteOfDay = suhoor, pct = 35, sortOrder = 2, remindBefore = 30),
+                ))
+            }
+        } else {
+            val normal = Prefs.normalSlots(context)
+            if (normal.isNotEmpty()) db.withTransaction { dao.clearSlots(); dao.putSlots(normal) }
+        }
+        Alarms.scheduleAll(context)
     }
 }
 
@@ -102,4 +177,10 @@ class Repo(private val context: Context) {
 fun FoodLog.displayName(arabic: Boolean): String {
     val parts = name.split('|')
     return if (arabic) parts.first() else parts.getOrElse(1) { parts.first() }
+}
+
+/** The meal closest to now: the last one whose time has come (up to 1 h early), else the first. */
+fun currentSlotFor(slots: List<MealSlot>): MealSlot? {
+    val now = java.time.LocalTime.now().let { it.hour * 60 + it.minute }
+    return slots.lastOrNull { it.minuteOfDay <= now + 60 } ?: slots.firstOrNull()
 }

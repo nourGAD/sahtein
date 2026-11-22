@@ -80,6 +80,7 @@ fun WorkoutsScreen(
             }
         }
         item { SectionTitle(tr(S.muscles)) }
+        item { BodyMap(onMuscle = onMuscle) }
         MuscleGroup.entries.forEach { g ->
             item { Text(tr(g.label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
             val ms = Muscle.entries.filter { it.group == g }

@@ -38,7 +38,7 @@ import com.nourgad.sahtein.data.WeightEntry
 import com.nourgad.sahtein.domain.S
 
 @Composable
-fun ProgressScreen(vm: AppVM, profile: Profile, padding: PaddingValues) {
+fun ProgressScreen(vm: AppVM, profile: Profile, padding: PaddingValues, onOpen: (String) -> Unit) {
     val slots by vm.slots.collectAsStateWithLifecycle()
     val logs by vm.allLogs.collectAsStateWithLifecycle()
     val sessions by vm.sessions.collectAsStateWithLifecycle()
@@ -47,7 +47,15 @@ fun ProgressScreen(vm: AppVM, profile: Profile, padding: PaddingValues) {
     val plan = remember(profile) { profile.plan() }
     val today = vm.today()
     val stats = remember(logs, slots, sessions, profile) { Stats.allDays(logs, slots, plan, profile, sessions) }
-    val xp = stats.sumOf { it.xp }
+    val water by vm.water.collectAsStateWithLifecycle()
+    val settings = vm.settings.value
+    val bonusXp = remember(logs, slots, sessions, profile, water, settings) {
+        ChallengeCalc.totalXp(logs, slots, profile, sessions, water, settings)
+    }
+    val xp = stats.sumOf { it.xp } + bonusXp
+    val challenges = remember(logs, slots, sessions, profile, water, settings) {
+        ChallengeCalc.currentWeek(logs, slots, profile, sessions, water, settings)
+    }
     val logStreak = Stats.streak(stats.filter { it.slotsLogged > 0 }.map { it.day }.toSet(), today)
     val targetStreak = Stats.streak(stats.filter { it.onTarget }.map { it.day }.toSet(), today)
     val badges = Badges.compute(stats, logs, sessions, sets, profile, today)
@@ -67,6 +75,17 @@ fun ProgressScreen(vm: AppVM, profile: Profile, padding: PaddingValues) {
                 Spacer(Modifier.height(8.dp))
                 LinearProgressIndicator(progress = { Stats.levelProgress(xp) },
                     modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)), color = Purple, drawStopIndicator = {})
+            }
+        }
+        if (settings.challengesOn) item { ChallengesCard(challenges) }
+        item {
+            androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.OutlinedButton(onClick = { onOpen("measurements") }, modifier = Modifier.weight(1f)) {
+                    Text("📏 ${tr(S.measurements)}")
+                }
+                androidx.compose.material3.OutlinedButton(onClick = { onOpen("water") }, modifier = Modifier.weight(1f)) {
+                    Text("💧 ${tr(S.water)}")
+                }
             }
         }
         item {

@@ -1,6 +1,8 @@
 package com.nourgad.sahtein.data
 
 import android.content.Context
+import androidx.room.AutoMigration
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Delete
@@ -47,6 +49,8 @@ data class MealSlot(
     val pct: Int,
     val reminderOn: Boolean = true,
     val sortOrder: Int,
+    /** Minutes before the meal time to remind (0 = at the meal time). */
+    @ColumnInfo(defaultValue = "0") val remindBefore: Int = 0,
 )
 
 @Entity
@@ -91,6 +95,71 @@ data class SetLog(
     val setNo: Int,
     val reps: Int,
     val weightKg: Double,
+)
+
+@Entity
+data class WaterLog(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val epochDay: Long,
+    val ml: Int,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+/** A supplement the user takes on a schedule (creatine, protein shake, vitamins…). */
+@Entity
+data class Supplement(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val kind: String, // creatine / protein / other
+    val dose: String,
+    val minuteOfDay: Int,
+    val enabled: Boolean = true,
+    /** Food added to the log when taken (e.g. "whey"), empty for none. */
+    val foodId: String = "",
+    val qty: Double = 1.0,
+)
+
+@Entity
+data class SupplementLog(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val epochDay: Long,
+    val supplementId: Long,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+@Entity
+data class Measurement(
+    @PrimaryKey val epochDay: Long,
+    val waistCm: Double? = null,
+    val chestCm: Double? = null,
+    val armCm: Double? = null,
+    val hipCm: Double? = null,
+    val thighCm: Double? = null,
+    /** Progress photo stored privately inside the app, or null. */
+    val photoPath: String? = null,
+)
+
+@Entity
+data class Recipe(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val servings: Int,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+@Entity
+data class RecipeItem(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val recipeId: Long,
+    val foodId: String,
+    val name: String,
+    val qty: Double,
+    val unit: String,
+    val grams: Double,
+    val kcal: Double,
+    val protein: Double,
+    val carbs: Double,
+    val fat: Double,
 )
 
 @Dao
@@ -178,7 +247,111 @@ interface AppDao {
     @Query("SELECT * FROM SetLog")
     fun allSets(): Flow<List<SetLog>>
 
+    // Water
+    @Query("SELECT * FROM WaterLog ORDER BY epochDay, createdAt")
+    fun water(): Flow<List<WaterLog>>
+
+    @Query("SELECT COALESCE(SUM(ml), 0) FROM WaterLog WHERE epochDay = :day")
+    suspend fun waterForDay(day: Long): Int
+
+    @Insert
+    suspend fun insertWater(w: WaterLog)
+
+    @Delete
+    suspend fun deleteWater(w: WaterLog)
+
+    // Supplements
+    @Query("SELECT * FROM Supplement ORDER BY minuteOfDay")
+    fun supplements(): Flow<List<Supplement>>
+
+    @Query("SELECT * FROM Supplement ORDER BY minuteOfDay")
+    suspend fun supplementsNow(): List<Supplement>
+
+    @Query("SELECT * FROM Supplement WHERE id = :id")
+    suspend fun supplement(id: Long): Supplement?
+
+    @Upsert
+    suspend fun saveSupplement(s: Supplement): Long
+
+    @Delete
+    suspend fun deleteSupplement(s: Supplement)
+
+    @Query("SELECT * FROM SupplementLog ORDER BY epochDay")
+    fun supplementLogs(): Flow<List<SupplementLog>>
+
+    @Query("SELECT COUNT(*) FROM SupplementLog WHERE epochDay = :day AND supplementId = :id")
+    suspend fun supplementTaken(day: Long, id: Long): Int
+
+    @Insert
+    suspend fun insertSupplementLog(l: SupplementLog)
+
+    @Query("DELETE FROM SupplementLog WHERE epochDay = :day AND supplementId = :id")
+    suspend fun untakeSupplement(day: Long, id: Long)
+
+    // Measurements
+    @Query("SELECT * FROM Measurement ORDER BY epochDay")
+    fun measurements(): Flow<List<Measurement>>
+
+    @Upsert
+    suspend fun saveMeasurement(m: Measurement)
+
+    @Delete
+    suspend fun deleteMeasurement(m: Measurement)
+
+    // Recipes
+    @Query("SELECT * FROM Recipe ORDER BY name")
+    fun recipes(): Flow<List<Recipe>>
+
+    @Query("SELECT * FROM RecipeItem")
+    fun recipeItems(): Flow<List<RecipeItem>>
+
+    @Insert
+    suspend fun insertRecipe(r: Recipe): Long
+
+    @Update
+    suspend fun updateRecipe(r: Recipe)
+
+    @Insert
+    suspend fun insertRecipeItems(items: List<RecipeItem>)
+
+    @Query("DELETE FROM RecipeItem WHERE recipeId = :recipeId")
+    suspend fun clearRecipeItems(recipeId: Long)
+
+    @Query("DELETE FROM Recipe WHERE id = :id")
+    suspend fun deleteRecipe(id: Long)
+
+    // Backup: read everything at once
+    @Query("SELECT * FROM MealSlot") suspend fun allSlots(): List<MealSlot>
+    @Query("SELECT * FROM FoodLog") suspend fun allLogs(): List<FoodLog>
+    @Query("SELECT * FROM WeightEntry") suspend fun allWeights(): List<WeightEntry>
+    @Query("SELECT * FROM WorkoutSession") suspend fun allSessions(): List<WorkoutSession>
+    @Query("SELECT * FROM SetLog") suspend fun allSetsNow(): List<SetLog>
+    @Query("SELECT * FROM WaterLog") suspend fun allWater(): List<WaterLog>
+    @Query("SELECT * FROM Supplement") suspend fun allSupplements(): List<Supplement>
+    @Query("SELECT * FROM SupplementLog") suspend fun allSupplementLogs(): List<SupplementLog>
+    @Query("SELECT * FROM Measurement") suspend fun allMeasurements(): List<Measurement>
+    @Query("SELECT * FROM Recipe") suspend fun allRecipes(): List<Recipe>
+    @Query("SELECT * FROM RecipeItem") suspend fun allRecipeItems(): List<RecipeItem>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putSlots(x: List<MealSlot>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putLogs(x: List<FoodLog>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putWeights(x: List<WeightEntry>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putSessions(x: List<WorkoutSession>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putSets(x: List<SetLog>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putWater(x: List<WaterLog>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putSupplements(x: List<Supplement>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putSupplementLogs(x: List<SupplementLog>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putMeasurements(x: List<Measurement>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putRecipes(x: List<Recipe>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putRecipeItems(x: List<RecipeItem>)
+
     // Reset
+    @Query("DELETE FROM WaterLog") suspend fun clearWater()
+    @Query("DELETE FROM Supplement") suspend fun clearSupplements()
+    @Query("DELETE FROM SupplementLog") suspend fun clearSupplementLogs()
+    @Query("DELETE FROM Measurement") suspend fun clearMeasurements()
+    @Query("DELETE FROM Recipe") suspend fun clearRecipes()
+    @Query("DELETE FROM RecipeItem") suspend fun clearAllRecipeItems()
     @Query("DELETE FROM FoodLog") suspend fun clearLogs()
     @Query("DELETE FROM WeightEntry") suspend fun clearWeights()
     @Query("DELETE FROM WorkoutSession") suspend fun clearSessions()
@@ -187,9 +360,13 @@ interface AppDao {
 }
 
 @Database(
-    entities = [Profile::class, MealSlot::class, FoodLog::class, WeightEntry::class, WorkoutSession::class, SetLog::class],
-    version = 1,
+    entities = [
+        Profile::class, MealSlot::class, FoodLog::class, WeightEntry::class, WorkoutSession::class, SetLog::class,
+        WaterLog::class, Supplement::class, SupplementLog::class, Measurement::class, Recipe::class, RecipeItem::class,
+    ],
+    version = 2,
     exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): AppDao

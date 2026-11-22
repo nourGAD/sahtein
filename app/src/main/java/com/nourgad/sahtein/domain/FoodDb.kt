@@ -41,15 +41,16 @@ object Units {
         "scoop" to Tx("scoop", "سكوب"),
         "sandwich" to Tx("sandwich", "ساندوتش"),
         "bag" to Tx("bag", "كيس"),
+        "serving" to Tx("serving", "حصة"),
     )
 
     fun label(unit: String, lang: LangCtx) = labels[unit]?.let { lang.t(it) } ?: unit
 }
 
-private fun u(vararg pairs: Pair<String, Double>): List<Pair<String, Double>> = pairs.toList() + ("g" to 1.0)
+internal fun u(vararg pairs: Pair<String, Double>): List<Pair<String, Double>> = pairs.toList() + ("g" to 1.0)
 
 object FoodDb {
-    val all: List<Food> = listOf(
+    private val base: List<Food> = listOf(
         // ---------- Bread & breakfast ----------
         Food("baladi", "Baladi bread", "عيش بلدي", 250.0, 9.0, 52.0, 1.5, u("loaf" to 100.0), listOf("عيش", "خبز", "bread", "3eish", "aish", "baladi")),
         Food("fino", "Fino bread", "عيش فينو", 280.0, 9.0, 55.0, 3.0, u("piece" to 60.0), listOf("فينو", "fino")),
@@ -164,6 +165,8 @@ object FoodDb {
         Food("butter", "Butter", "زبدة", 717.0, 0.9, 0.1, 81.0, u("tbsp" to 14.0), listOf("زبدة", "زبده", "butter")),
         Food("ghee", "Ghee", "سمنة", 900.0, 0.0, 0.0, 100.0, u("tbsp" to 13.0), listOf("سمنة", "سمنه", "ghee")),
     )
+
+    val all: List<Food> = base + FoodDbMore.items
 
     val byId: Map<String, Food> = all.associateBy { it.id }
 

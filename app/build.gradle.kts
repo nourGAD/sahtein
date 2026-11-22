@@ -7,6 +7,13 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+// Crash reports: turned on automatically when app/google-services.json (from Firebase) is present.
+val hasFirebase = file("google-services.json").exists()
+if (hasFirebase) {
+    apply(plugin = "com.google.gms.google-services")
+    apply(plugin = "com.google.firebase.crashlytics")
+}
+
 // Signing key details live in keystore.properties (never commit it).
 val keystoreProps = Properties().apply {
     val f = rootProject.file("keystore.properties")
@@ -25,8 +32,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // Can be overridden from the release workflow: -PVERSION_CODE=3 -PVERSION_NAME=0.3.0
-        versionCode = (project.findProperty("VERSION_CODE") as String?)?.toIntOrNull() ?: 2
-        versionName = (project.findProperty("VERSION_NAME") as String?) ?: "0.2.0"
+        versionCode = (project.findProperty("VERSION_CODE") as String?)?.toIntOrNull() ?: 3
+        versionName = (project.findProperty("VERSION_NAME") as String?) ?: "0.3.0"
         buildConfigField("String", "AI_BASE_URL", "\"$aiBaseUrl\"")
     }
 
@@ -92,4 +99,9 @@ dependencies {
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     // The code scanner pulls an old Fragment library; activity-result APIs need Fragment 1.3+.
     implementation("androidx.fragment:fragment-ktx:1.8.8")
+
+    if (hasFirebase) {
+        implementation(platform("com.google.firebase:firebase-bom:34.0.0"))
+        implementation("com.google.firebase:firebase-crashlytics")
+    }
 }

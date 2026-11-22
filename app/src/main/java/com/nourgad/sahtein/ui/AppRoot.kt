@@ -86,6 +86,9 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
             req == "log" -> currentSlot(slots)?.let { nav.navigate("log/${it.id}/${vm.today()}/${defaultTab()}") }
             req.startsWith("log:") -> nav.navigate("log/${req.removePrefix("log:")}/${vm.today()}/${defaultTab()}")
             req == "summary" -> nav.navigate("summary/${vm.today()}")
+            req == "water" -> nav.navigate("water")
+            req == "supplements" -> nav.navigate("supplements")
+            req == "measure" -> nav.navigate("measurements")
         }
         onOpenHandled()
     }
@@ -127,7 +130,8 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
                     TodayScreen(vm, profile, padding,
                         onLog = { nav.navigate("log/$it/${vm.today()}/${defaultTab()}") },
                         onQuick = { tab -> currentSlot(slots)?.let { nav.navigate("log/${it.id}/${vm.today()}/$tab") } },
-                        onSummary = { nav.navigate("summary/${vm.today()}") })
+                        onSummary = { nav.navigate("summary/${vm.today()}") },
+                        onOpen = { nav.navigate(it) })
                 }
                 composable("log/{slot}/{day}/{tab}") { e ->
                     val a = e.arguments
@@ -176,8 +180,15 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
                 composable("active") {
                     ActiveWorkoutScreen(vm, padding, onDone = { nav.popBackStack("workouts", inclusive = false) })
                 }
-                composable("progress") { ProgressScreen(vm, profile, padding) }
-                composable("settings") { SettingsScreen(vm, profile, padding) }
+                composable("progress") { ProgressScreen(vm, profile, padding, onOpen = { nav.navigate(it) }) }
+                composable("settings") { SettingsScreen(vm, profile, padding, onOpen = { nav.navigate(it) }) }
+                composable("water") { WaterScreen(vm, profile, padding) }
+                composable("supplements") { SupplementsScreen(vm, padding) }
+                composable("measurements") { MeasurementsScreen(vm, padding) }
+                composable("recipes") { RecipesScreen(vm, padding, onEdit = { nav.navigate("recipe/$it") }) }
+                composable("recipe/{id}") { e ->
+                    RecipeEditor(vm, e.arguments?.getString("id")?.toLongOrNull() ?: 0L, padding, onDone = { nav.popBackStack() })
+                }
             }
         }
     }
@@ -203,6 +214,10 @@ private fun androidx.compose.foundation.layout.RowScope.navItem(
 
 private fun titleFor(route: String, lang: LangCtx): String = when (route) {
     "today" -> lang.t(S.appName)
+    "water" -> lang.t(S.water)
+    "supplements" -> lang.t(S.supplements)
+    "measurements" -> lang.t(S.measurements)
+    "recipes", "recipe" -> lang.t(S.recipes)
     "history", "day" -> lang.t(S.history)
     "week" -> lang.t(S.weeklyReport)
     "log" -> lang.t(S.log)

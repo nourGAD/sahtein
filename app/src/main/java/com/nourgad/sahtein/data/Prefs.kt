@@ -5,11 +5,40 @@ import android.content.Context
 import android.os.Build
 import android.os.LocaleList
 import com.nourgad.sahtein.domain.LangCtx
+import org.json.JSONArray
+import org.json.JSONObject
 
-/** App language chosen by the user ("ar" / "en"); falls back to the phone language. */
+/** Optional features and their settings. Stored in SharedPreferences (small, no migrations needed). */
+data class AppSettings(
+    // Water
+    val waterOn: Boolean = true,
+    val waterTargetMl: Int = 0, // 0 = automatic from body weight
+    val cupMl: Int = 250,
+    val wakeMinute: Int = 8 * 60,
+    val sleepMinute: Int = 23 * 60,
+    // Daily tip
+    val tipsOn: Boolean = true,
+    val tipMinute: Int = 11 * 60,
+    // Weekly challenges
+    val challengesOn: Boolean = true,
+    // Supplements (creatine, protein…)
+    val supplementsOn: Boolean = false,
+    // Body measurements + weekly reminder (Friday)
+    val measurementsOn: Boolean = false,
+    val measureMinute: Int = 10 * 60,
+    // Ramadan / fasting mode
+    val ramadanOn: Boolean = false,
+    val iftarMinute: Int = 17 * 60,
+    val suhoorMinute: Int = 3 * 60 + 30,
+)
+
+/** Features that are off by default; the app suggests them once in a while. */
+enum class Extra { SUPPLEMENTS, MEASUREMENTS, RAMADAN, WATER, TIPS, CHALLENGES }
+
 object Prefs {
     private fun sp(c: Context) = c.getSharedPreferences("sahtein", Context.MODE_PRIVATE)
 
+    // ---------------- language ----------------
     fun language(c: Context): String? = sp(c).getString("lang", null)
 
     fun isArabic(c: Context): Boolean = when (language(c)) {
@@ -25,4 +54,114 @@ object Prefs {
             c.getSystemService(LocaleManager::class.java)?.applicationLocales = LocaleList.forLanguageTags(code)
         }
     }
+
+    // ---------------- settings ----------------
+    fun settings(c: Context): AppSettings {
+        val p = sp(c)
+        val d = AppSettings()
+        return AppSettings(
+            waterOn = p.getBoolean("waterOn", d.waterOn),
+            waterTargetMl = p.getInt("waterTargetMl", d.waterTargetMl),
+            cupMl = p.getInt("cupMl", d.cupMl),
+            wakeMinute = p.getInt("wakeMinute", d.wakeMinute),
+            sleepMinute = p.getInt("sleepMinute", d.sleepMinute),
+            tipsOn = p.getBoolean("tipsOn", d.tipsOn),
+            tipMinute = p.getInt("tipMinute", d.tipMinute),
+            challengesOn = p.getBoolean("challengesOn", d.challengesOn),
+            supplementsOn = p.getBoolean("supplementsOn", d.supplementsOn),
+            measurementsOn = p.getBoolean("measurementsOn", d.measurementsOn),
+            measureMinute = p.getInt("measureMinute", d.measureMinute),
+            ramadanOn = p.getBoolean("ramadanOn", d.ramadanOn),
+            iftarMinute = p.getInt("iftarMinute", d.iftarMinute),
+            suhoorMinute = p.getInt("suhoorMinute", d.suhoorMinute),
+        )
+    }
+
+    fun saveSettings(c: Context, s: AppSettings) {
+        sp(c).edit()
+            .putBoolean("waterOn", s.waterOn).putInt("waterTargetMl", s.waterTargetMl).putInt("cupMl", s.cupMl)
+            .putInt("wakeMinute", s.wakeMinute).putInt("sleepMinute", s.sleepMinute)
+            .putBoolean("tipsOn", s.tipsOn).putInt("tipMinute", s.tipMinute)
+            .putBoolean("challengesOn", s.challengesOn)
+            .putBoolean("supplementsOn", s.supplementsOn)
+            .putBoolean("measurementsOn", s.measurementsOn).putInt("measureMinute", s.measureMinute)
+            .putBoolean("ramadanOn", s.ramadanOn).putInt("iftarMinute", s.iftarMinute).putInt("suhoorMinute", s.suhoorMinute)
+            .apply()
+    }
+
+    fun settingsJson(c: Context): JSONObject {
+        val s = settings(c)
+        return JSONObject()
+            .put("waterOn", s.waterOn).put("waterTargetMl", s.waterTargetMl).put("cupMl", s.cupMl)
+            .put("wakeMinute", s.wakeMinute).put("sleepMinute", s.sleepMinute)
+            .put("tipsOn", s.tipsOn).put("tipMinute", s.tipMinute).put("challengesOn", s.challengesOn)
+            .put("supplementsOn", s.supplementsOn).put("measurementsOn", s.measurementsOn).put("measureMinute", s.measureMinute)
+            .put("ramadanOn", s.ramadanOn).put("iftarMinute", s.iftarMinute).put("suhoorMinute", s.suhoorMinute)
+            .put("lang", language(c) ?: "")
+    }
+
+    fun restoreSettingsJson(c: Context, j: JSONObject) {
+        val d = AppSettings()
+        saveSettings(c, AppSettings(
+            waterOn = j.optBoolean("waterOn", d.waterOn), waterTargetMl = j.optInt("waterTargetMl", d.waterTargetMl),
+            cupMl = j.optInt("cupMl", d.cupMl), wakeMinute = j.optInt("wakeMinute", d.wakeMinute),
+            sleepMinute = j.optInt("sleepMinute", d.sleepMinute), tipsOn = j.optBoolean("tipsOn", d.tipsOn),
+            tipMinute = j.optInt("tipMinute", d.tipMinute), challengesOn = j.optBoolean("challengesOn", d.challengesOn),
+            supplementsOn = j.optBoolean("supplementsOn", d.supplementsOn),
+            measurementsOn = j.optBoolean("measurementsOn", d.measurementsOn), measureMinute = j.optInt("measureMinute", d.measureMinute),
+            ramadanOn = j.optBoolean("ramadanOn", d.ramadanOn), iftarMinute = j.optInt("iftarMinute", d.iftarMinute),
+            suhoorMinute = j.optInt("suhoorMinute", d.suhoorMinute),
+        ))
+        j.optString("lang").takeIf { it == "ar" || it == "en" }?.let { setLanguage(c, it) }
+    }
+
+    // ---------------- "try this feature" suggestions ----------------
+    /** Day until which a suggestion is hidden after "Not now". */
+    fun suggestionHiddenUntil(c: Context, e: Extra): Long = sp(c).getLong("hide_${e.name}", 0)
+
+    fun hideSuggestion(c: Context, e: Extra, untilEpochDay: Long) {
+        sp(c).edit().putLong("hide_${e.name}", untilEpochDay).apply()
+    }
+
+    // ---------------- Ramadan: remember the normal meal plan ----------------
+    fun saveNormalSlots(c: Context, slots: List<MealSlot>) {
+        val arr = JSONArray(slots.map {
+            JSONObject().put("id", it.id).put("name", it.name).put("minute", it.minuteOfDay).put("pct", it.pct)
+                .put("on", it.reminderOn).put("order", it.sortOrder).put("before", it.remindBefore)
+        })
+        sp(c).edit().putString("normalSlots", arr.toString()).apply()
+    }
+
+    fun normalSlots(c: Context): List<MealSlot> {
+        val raw = sp(c).getString("normalSlots", null) ?: return emptyList()
+        val arr = JSONArray(raw)
+        return (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            MealSlot(o.getLong("id"), o.getString("name"), o.getInt("minute"), o.getInt("pct"),
+                o.getBoolean("on"), o.getInt("order"), o.optInt("before", 0))
+        }
+    }
+
+    // ---------------- daily tip "seen" marker ----------------
+    fun lastTipDay(c: Context): Long = sp(c).getLong("lastTipDay", 0)
+    fun setLastTipDay(c: Context, day: Long) = sp(c).edit().putLong("lastTipDay", day).apply()
+}
+
+/** Daily water goal: 35 ml per kg, rounded to a full cup, between 1.5 and 4.5 litres. */
+fun waterTarget(s: AppSettings, weightKg: Double): Int {
+    if (s.waterTargetMl > 0) return s.waterTargetMl
+    val raw = (weightKg * 35).coerceIn(1500.0, 4500.0)
+    val cup = s.cupMl.coerceAtLeast(100)
+    return ((raw / cup).toInt().coerceAtLeast(1)) * cup
+}
+
+/** Reminder times (minute of day) spread evenly between wake and sleep, one per cup. */
+fun waterSchedule(s: AppSettings, targetMl: Int): List<Int> {
+    val start = if (s.ramadanOn) s.iftarMinute else s.wakeMinute
+    val end = if (s.ramadanOn) s.suhoorMinute else s.sleepMinute
+    val window = ((end - start + 1440) % 1440).let { if (it == 0) 1440 else it }
+    val cups = (targetMl / s.cupMl.coerceAtLeast(100)).coerceIn(1, 20)
+    val step = window / cups
+    // First reminder 30 min after waking (or after iftar), then evenly spaced.
+    return (0 until cups).map { i -> (start + 30 + i * step).coerceAtMost(start + window) % 1440 }.distinct()
 }

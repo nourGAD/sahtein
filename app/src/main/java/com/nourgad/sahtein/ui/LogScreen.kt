@@ -91,7 +91,7 @@ fun LogScreen(vm: AppVM, profile: Profile, slotId: Long, day: Long, padding: Pad
     val dayLogs = allLogs.filter { it.epochDay == day }
     val target = dayTarget(plan, profile, sessions.filter { it.epochDay == day }.sumOf { it.kcal })
     val verdict = Verdicts.verdict(slot.info(), slots.map { it.info() }, dayLogs.map { it.info(lang.arabic) }, target, plan.proteinG)
-    var tab by rememberSaveable { mutableIntStateOf(startTab.coerceIn(0, 4)) }
+    var tab by rememberSaveable { mutableIntStateOf(startTab.coerceIn(0, 5)) }
     var barcode by remember { mutableStateOf<com.nourgad.sahtein.data.OpenFoodFacts.Product?>(null) }
     var adding by remember { mutableStateOf<Food?>(null) }
 
@@ -107,7 +107,7 @@ fun LogScreen(vm: AppVM, profile: Profile, slotId: Long, day: Long, padding: Pad
             }
         }
         PrimaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
-            listOf(S.ai, S.search, S.voice, S.recent, S.custom).forEachIndexed { i, t ->
+            listOf(S.ai, S.search, S.voice, S.recent, S.custom, S.recipes).forEachIndexed { i, t ->
                 Tab(selected = tab == i, onClick = { tab = i }, text = { Text(tr(t)) })
             }
         }
@@ -117,6 +117,7 @@ fun LogScreen(vm: AppVM, profile: Profile, slotId: Long, day: Long, padding: Pad
             2 -> VoiceTab(onAddAll = { items -> vm.addMany(day, slotId, items, "voice") })
             3 -> RecentTab(vm, onReadd = { vm.readd(day, slotId, it) }, onCopyYesterday = { vm.copyYesterday(day, slotId) })
             4 -> CustomTab(onAdd = { n, k, p, c, f -> vm.addCustom(day, slotId, n, k, p, c, f) })
+            5 -> RecipesLogTab(vm, onLog = { r, items, servings -> vm.logRecipe(day, slotId, r, items, servings) })
         }
     }
 
@@ -354,5 +355,50 @@ private fun CustomTab(onAdd: (String, Double, Double, Double, Double) -> Unit) {
             },
             modifier = Modifier.fillMaxWidth(),
         ) { Text(tr(S.add)) }
+    }
+}
+
+@Composable
+private fun RecipesLogTab(
+    vm: AppVM,
+    onLog: (com.nourgad.sahtein.data.Recipe, List<com.nourgad.sahtein.data.RecipeItem>, Double) -> Unit,
+) {
+    val recipes by vm.recipes.collectAsStateWithLifecycle()
+    val items by vm.recipeItems.collectAsStateWithLifecycle()
+    var picked by remember { mutableStateOf<com.nourgad.sahtein.data.Recipe?>(null) }
+    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (recipes.isEmpty()) item { Text(tr(S.noRecipes), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        items(recipes, key = { it.id }) { r ->
+            val per = items.filter { it.recipeId == r.id }.sumOf { it.kcal } / r.servings.coerceAtLeast(1)
+            Row(Modifier.fillMaxWidth().clickable { picked = r }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("🍲 ${r.name}")
+                    Text("${per.roundToInt()} ${tr(S.kcal)} ${tr(S.perServing)}", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.primary)
+            }
+            HorizontalDivider()
+        }
+    }
+    picked?.let { r ->
+        var servings by remember(r.id) { mutableStateOf(1.0) }
+        val mine = items.filter { it.recipeId == r.id }
+        val per = mine.sumOf { it.kcal } / r.servings.coerceAtLeast(1)
+        AlertDialog(
+            onDismissRequest = { picked = null },
+            title = { Text(r.name) },
+            text = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { servings = (servings - 0.5).coerceAtLeast(0.5) }) { Icon(Icons.Default.Remove, null) }
+                    Text("${fmt(servings)} ${tr(S.servings)}", style = MaterialTheme.typography.titleMedium)
+                    IconButton(onClick = { servings += 0.5 }) { Icon(Icons.Default.Add, null) }
+                    Spacer(Modifier.weight(1f))
+                    Text("${(per * servings).roundToInt()} ${tr(S.kcal)}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                }
+            },
+            confirmButton = { Button(onClick = { onLog(r, mine, servings); picked = null }) { Text(tr(S.add)) } },
+            dismissButton = { TextButton(onClick = { picked = null }) { Text(tr(S.cancel)) } },
+        )
     }
 }

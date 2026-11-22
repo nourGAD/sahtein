@@ -45,7 +45,7 @@ import com.nourgad.sahtein.domain.S
 import com.nourgad.sahtein.notify.Alarms
 
 @Composable
-fun SettingsScreen(vm: AppVM, profile: Profile, padding: PaddingValues) {
+fun SettingsScreen(vm: AppVM, profile: Profile, padding: PaddingValues, onOpen: (String) -> Unit) {
     val savedSlots by vm.slots.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     val lang = LocalLang.current
@@ -136,6 +136,17 @@ fun SettingsScreen(vm: AppVM, profile: Profile, padding: PaddingValues) {
                             Icon(Icons.Default.Delete, tr(S.delete))
                         }
                     }
+                    if (s.reminderOn) Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(tr(S.remindBefore), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        listOf(0, 15, 30).forEach { m ->
+                            androidx.compose.material3.FilterChip(
+                                selected = s.remindBefore == m,
+                                onClick = { slots = slots.toMutableList().also { it[i] = s.copy(remindBefore = m) } },
+                                label = { Text(if (m == 0) tr(S.atTime) else "$m ${tr(S.minutesShort)}") },
+                                modifier = Modifier.padding(start = 4.dp),
+                            )
+                        }
+                    }
                 }
                 TextButton(onClick = {
                     slots = slots + MealSlot(name = lang.t(S.snack), minuteOfDay = 18 * 60, pct = 0, sortOrder = slots.size)
@@ -166,6 +177,10 @@ fun SettingsScreen(vm: AppVM, profile: Profile, padding: PaddingValues) {
                 }
             }
         }
+        item { SectionTitle(tr(S.extras)) }
+        item { ExtrasSettings(vm, onOpen) }
+        item { SectionTitle(tr(S.backup)) }
+        item { BackupCard(vm) }
         item {
             Text(tr(S.disclaimer), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick = { confirmWipe = true }) {
@@ -181,4 +196,101 @@ fun SettingsScreen(vm: AppVM, profile: Profile, padding: PaddingValues) {
         confirmButton = { Button(onClick = { confirmWipe = false; vm.wipe() }) { Text(tr(S.delete)) } },
         dismissButton = { TextButton(onClick = { confirmWipe = false }) { Text(tr(S.cancel)) } },
     )
+}
+
+@Composable
+private fun ExtraRow(emoji: String, title: String, on: Boolean, onToggle: ((Boolean) -> Unit)?, onOpen: (() -> Unit)? = null) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()
+        .then(if (onOpen != null) Modifier.clickable(onClick = onOpen) else Modifier).padding(vertical = 4.dp)) {
+        Text("$emoji  $title", Modifier.weight(1f))
+        if (onOpen != null) Text("›", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 8.dp))
+        if (onToggle != null) Switch(on, onToggle)
+    }
+}
+
+@Composable
+private fun ExtrasSettings(vm: AppVM, onOpen: (String) -> Unit) {
+    val st = vm.settings.value
+    val ctx = LocalContext.current
+    val lang = LocalLang.current
+    AppCard {
+        ExtraRow("💧", tr(S.water), st.waterOn, { on -> vm.updateSettings { it.copy(waterOn = on) } }) { onOpen("water") }
+        ExtraRow("💊", tr(S.supplements), st.supplementsOn, { on -> vm.updateSettings { it.copy(supplementsOn = on) } }) { onOpen("supplements") }
+        ExtraRow("📏", tr(S.measurements), st.measurementsOn, { on -> vm.updateSettings { it.copy(measurementsOn = on) } }) { onOpen("measurements") }
+        ExtraRow("🍲", tr(S.recipes), true, null) { onOpen("recipes") }
+        ExtraRow("🏆", tr(S.challengesTitle), st.challengesOn, { on -> vm.updateSettings { it.copy(challengesOn = on) } })
+        ExtraRow("💡", tr(S.tipOfDay), st.tipsOn, { on -> vm.updateSettings { it.copy(tipsOn = on) } })
+        if (st.tipsOn) Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(tr(S.dailyTipTime), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = { pickTime(ctx, st.tipMinute) { m -> vm.updateSettings { it.copy(tipMinute = m) } } }) {
+                Text(minuteLabel(st.tipMinute))
+            }
+        }
+        androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        val names = Triple(lang.t(S.iftar), lang.t(S.lateSnack), lang.t(S.suhoor))
+        ExtraRow("🌙", tr(S.ramadan), st.ramadanOn, { on -> vm.setRamadan(on, names) })
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(tr(S.iftarTime), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = {
+                pickTime(ctx, st.iftarMinute) { m ->
+                    vm.updateSettings { it.copy(iftarMinute = m) }
+                    if (vm.settings.value.ramadanOn) vm.setRamadan(true, names)
+                }
+            }) { Text(minuteLabel(st.iftarMinute)) }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(tr(S.suhoorTime), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = {
+                pickTime(ctx, st.suhoorMinute) { m ->
+                    vm.updateSettings { it.copy(suhoorMinute = m) }
+                    if (vm.settings.value.ramadanOn) vm.setRamadan(true, names)
+                }
+            }) { Text(minuteLabel(st.suhoorMinute)) }
+        }
+        Text(tr(S.ramadanNote), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun BackupCard(vm: AppVM) {
+    val ctx = LocalContext.current
+    val lang = LocalLang.current
+    var pendingRestore by remember { mutableStateOf<Uri?>(null) }
+    val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) vm.exportBackup(uri) { ok ->
+            android.widget.Toast.makeText(ctx, if (ok) lang.t(S.backupDone) else "Error", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+    val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri -> pendingRestore = uri }
+    AppCard {
+        Text(tr(S.backupHint), style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.width(1.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+            Button(onClick = { exportLauncher.launch("sahtein-backup-${java.time.LocalDate.now()}.json") }) { Text(tr(S.exportData)) }
+            OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*")) }) {
+                Text(tr(S.importData))
+            }
+        }
+    }
+    pendingRestore?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { pendingRestore = null },
+            title = { Text(tr(S.importData)) },
+            text = { Text(tr(S.restoreWarn)) },
+            confirmButton = {
+                Button(onClick = {
+                    pendingRestore = null
+                    vm.importBackup(uri) { ok ->
+                        android.widget.Toast.makeText(ctx, if (ok) lang.t(S.restoreDone) else lang.t(S.restoreFail),
+                            android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }) { Text(tr(S.continueTx)) }
+            },
+            dismissButton = { TextButton(onClick = { pendingRestore = null }) { Text(tr(S.cancel)) } },
+        )
+    }
 }

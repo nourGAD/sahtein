@@ -50,7 +50,10 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 
 @Composable
-fun TodayScreen(vm: AppVM, profile: Profile, padding: PaddingValues, onLog: (Long) -> Unit, onQuick: (Int) -> Unit, onSummary: () -> Unit) {
+fun TodayScreen(
+    vm: AppVM, profile: Profile, padding: PaddingValues, onLog: (Long) -> Unit, onQuick: (Int) -> Unit, onSummary: () -> Unit,
+    onOpen: (String) -> Unit,
+) {
     val slots by vm.slots.collectAsStateWithLifecycle()
     val allLogs by vm.allLogs.collectAsStateWithLifecycle()
     val sessions by vm.sessions.collectAsStateWithLifecycle()
@@ -62,9 +65,27 @@ fun TodayScreen(vm: AppVM, profile: Profile, padding: PaddingValues, onLog: (Lon
     val target = dayTarget(plan, profile, todaySessions.sumOf { it.kcal })
     val stats = remember(allLogs, slots, sessions, profile) { Stats.allDays(allLogs, slots, plan, profile, sessions) }
     val streak = Stats.streak(stats.filter { it.slotsLogged > 0 }.map { it.day }.toSet(), today)
-    val xp = stats.sumOf { it.xp }
+    val waterForXp by vm.water.collectAsStateWithLifecycle()
+    val bonusXp = remember(allLogs, slots, sessions, profile, waterForXp, vm.settings.value) {
+        ChallengeCalc.totalXp(allLogs, slots, profile, sessions, waterForXp, vm.settings.value)
+    }
+    val xp = stats.sumOf { it.xp } + bonusXp
     val nowMin = LocalTime.now().let { it.hour * 60 + it.minute }
     val next = slots.firstOrNull { s -> s.minuteOfDay > nowMin && logs.none { it.slotId == s.id } }
+    val settings = vm.settings.value
+    val water by vm.water.collectAsStateWithLifecycle()
+    val supplements by vm.supplements.collectAsStateWithLifecycle()
+    val suppLogs by vm.supplementLogs.collectAsStateWithLifecycle()
+    @Suppress("UNUSED_VARIABLE") val tick = vm.suggestionTick.value
+    val suggestion = pendingSuggestion(settings) { vm.suggestionHidden(it) }
+    val ideaSlot = slots.firstOrNull { s -> logs.none { it.slotId == s.id } && s.minuteOfDay >= nowMin - 60 }
+    val ideaBudget = ideaSlot?.let {
+        com.nourgad.sahtein.domain.Verdicts.budgetFor(it.info(), slots.map { s -> s.info() }, logs.map { l -> l.info(lang.arabic) }, target)
+    } ?: 0.0
+    val ideas = remember(ideaSlot?.id, ideaBudget.roundToInt()) {
+        if (ideaSlot == null) emptyList()
+        else com.nourgad.sahtein.domain.MealIdeas.suggest(ideaBudget, plan.proteinG - logs.sumOf { it.protein })
+    }
 
     LazyColumn(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
@@ -113,10 +134,33 @@ fun TodayScreen(vm: AppVM, profile: Profile, padding: PaddingValues, onLog: (Lon
                 QuickAction("🔍", tr(S.find), Modifier.weight(1f)) { onQuick(1) }
             }
         }
+        if (suggestion != null) item {
+            SuggestionCard(suggestion, onTurnOn = {
+                when (suggestion) {
+                    com.nourgad.sahtein.data.Extra.SUPPLEMENTS -> { vm.turnOn(suggestion); onOpen("supplements") }
+                    com.nourgad.sahtein.data.Extra.MEASUREMENTS -> { vm.turnOn(suggestion); onOpen("measurements") }
+                    com.nourgad.sahtein.data.Extra.RAMADAN -> onOpen("settings")
+                    else -> vm.turnOn(suggestion)
+                }
+            }, onNotNow = { vm.snoozeSuggestion(suggestion) })
+        }
+        if (settings.waterOn) item {
+            WaterCard(waterToday(water, today), com.nourgad.sahtein.data.waterTarget(settings, profile.currentWeight), settings,
+                onAdd = { vm.addWater(it) }, onOpen = { onOpen("water") })
+        }
+        if (settings.supplementsOn) item {
+            SupplementsCard(supplements, takenToday(suppLogs, today), onToggle = { id, on -> vm.toggleSupplement(id, on) },
+                onManage = { onOpen("supplements") })
+        }
+        if (ideaSlot != null && ideas.isNotEmpty()) item {
+            IdeasCard(ideaSlot.name, ideaBudget.roundToInt(), ideas, onLog = { vm.logIdea(today, ideaSlot.id, it) })
+        }
         items(slots.size) { i ->
             MealCard(slots[i], slots, logs, target, plan, lang, onAdd = { onLog(slots[i].id) }, onDelete = { vm.deleteLog(it) },
                 emoji = mealEmoji(i, slots.size))
         }
+        item { OtherLogsCard(orphanLogs(logs, slots), lang, onDelete = { vm.deleteLog(it) }) }
+        if (settings.tipsOn) item { TipCard(today) }
         if (todaySessions.isNotEmpty()) item {
             AppCard {
                 Text("🏋️ ${tr(S.workoutsDone)}", fontWeight = FontWeight.SemiBold)
