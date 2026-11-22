@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "838955340581",
+    "project_id": "sahtein-514719-4b922",
+    "storage_bucket": "sahtein-514719-4b922.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:838955340581:android:d728a7518add6fe39200cc",
+        "android_client_info": {
+          "package_name": "com.nourgad.sahtein"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAm9e_4DzrUU1V2_H-qJH2dMAGTHjpJn4I"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
