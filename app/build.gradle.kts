@@ -32,7 +32,7 @@ android {
         minSdk = 26
         targetSdk = 36
         // Can be overridden from the release workflow: -PVERSION_CODE=3 -PVERSION_NAME=0.3.0
-        versionCode = (project.findProperty("VERSION_CODE") as String?)?.toIntOrNull() ?: 3
+        versionCode = (project.findProperty("VERSION_CODE") as String?)?.toIntOrNull() ?: 4
         versionName = (project.findProperty("VERSION_NAME") as String?) ?: "0.3.0"
         buildConfigField("String", "AI_BASE_URL", "\"$aiBaseUrl\"")
     }
@@ -49,6 +49,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = true
+            ndk { debugSymbolLevel = "SYMBOL_TABLE" }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (keystoreProps.getProperty("storeFile") != null) {
                 signingConfig = signingConfigs.getByName("release")
