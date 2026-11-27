@@ -102,6 +102,129 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         Extra.SUPPLEMENTS -> updateSettings { it.copy(supplementsOn = true) }
         Extra.MEASUREMENTS -> updateSettings { it.copy(measurementsOn = true) }
         Extra.RAMADAN -> Unit // needs the iftar time: handled in Settings
+        Extra.FASTING -> updateSettings { it.copy(fastingOn = true) }
+        Extra.MOTIVATION -> updateSettings { it.copy(motivationOn = true) }
+    }
+
+    // ---------- v0.4: fasting ----------
+    val fastStartedAt = mutableStateOf(Prefs.fastStartedAt(app))
+    val fastHistory = mutableStateOf(Prefs.fastHistory(app))
+
+    fun startFast(at: Long = System.currentTimeMillis()) {
+        Prefs.setFastStartedAt(getApplication(), at)
+        fastStartedAt.value = at
+        Alarms.scheduleFasting(getApplication())
+    }
+
+    fun endFast() {
+        val start = fastStartedAt.value
+        if (start > 0) {
+            val hours = (System.currentTimeMillis() - start) / 3_600_000.0
+            if (hours >= 1) Prefs.addFast(getApplication(), System.currentTimeMillis(), hours)
+        }
+        Prefs.setFastStartedAt(getApplication(), 0)
+        fastStartedAt.value = 0
+        fastHistory.value = Prefs.fastHistory(getApplication())
+        Alarms.scheduleFasting(getApplication())
+    }
+
+    // ---------- v0.4: friends' challenge ----------
+    val friends = com.nourgad.sahtein.data.FriendsClient(app)
+    val nickname = mutableStateOf(Prefs.nickname(app))
+    val groupCodes = mutableStateOf(Prefs.groups(app))
+    val groupData = mutableStateOf<Map<String, com.nourgad.sahtein.data.FriendGroup>>(emptyMap())
+    val friendsBusy = mutableStateOf(false)
+    val friendsError = mutableStateOf<String?>(null)
+
+    fun setNickname(name: String) {
+        Prefs.setNickname(getApplication(), name)
+        nickname.value = Prefs.nickname(getApplication())
+    }
+
+    private fun weekKey() = com.nourgad.sahtein.data.Weekly.weekStart(java.time.LocalDate.now()).toString()
+
+    private fun myPoints(): Pair<Int, Int> {
+        val p = profile.value.profile ?: return 0 to 0
+        val pts = ChallengeCalc.weekPoints(allLogs.value, slots.value, p, sessions.value, water.value, settings.value)
+        val st = com.nourgad.sahtein.data.Stats.allDays(allLogs.value, slots.value, p.plan(), p, sessions.value)
+        val streak = com.nourgad.sahtein.data.Stats.streak(st.filter { it.slotsLogged > 0 }.map { it.day }.toSet(), today())
+        return pts to streak
+    }
+
+    /** Push my points, then reload every group. */
+    fun refreshGroups() = viewModelScope.launch {
+        val codes = groupCodes.value
+        if (codes.isEmpty()) return@launch
+        friendsBusy.value = true
+        val (pts, streak) = myPoints()
+        friends.pushScore(codes, weekKey(), pts, streak, nickname.value)
+        val out = mutableMapOf<String, com.nourgad.sahtein.data.FriendGroup>()
+        var offline = false
+        for (c in codes) {
+            when (val r = friends.group(c, weekKey())) {
+                is com.nourgad.sahtein.data.FriendsResult.Ok -> out[c] = r.value
+                com.nourgad.sahtein.data.FriendsResult.NotFound -> removeCode(c)
+                else -> offline = true
+            }
+        }
+        groupData.value = out
+        friendsError.value = if (offline) "offline" else null
+        friendsBusy.value = false
+    }
+
+    private fun removeCode(code: String) {
+        groupCodes.value = groupCodes.value - code
+        Prefs.setGroups(getApplication(), groupCodes.value)
+    }
+
+    fun createGroup(title: String) = groupAction { friends.create(nickname.value, title) }
+    fun joinGroup(code: String) = groupAction { friends.join(code.trim().uppercase(), nickname.value) }
+
+    fun leaveGroup(code: String) = viewModelScope.launch {
+        friends.leave(code)
+        removeCode(code)
+        groupData.value = groupData.value - code
+    }
+
+    private fun groupAction(call: suspend () -> com.nourgad.sahtein.data.FriendsResult<com.nourgad.sahtein.data.FriendGroup>) =
+        viewModelScope.launch {
+            friendsBusy.value = true
+            friendsError.value = null
+            when (val r = call()) {
+                is com.nourgad.sahtein.data.FriendsResult.Ok -> {
+                    if (groupCodes.value.size < 5) {
+                        groupCodes.value = (groupCodes.value + r.value.code).distinct()
+                        Prefs.setGroups(getApplication(), groupCodes.value)
+                    }
+                    friendsBusy.value = false
+                    refreshGroups()
+                    return@launch
+                }
+                com.nourgad.sahtein.data.FriendsResult.NotFound -> friendsError.value = "not_found"
+                com.nourgad.sahtein.data.FriendsResult.Full -> friendsError.value = "full"
+                com.nourgad.sahtein.data.FriendsResult.Offline -> friendsError.value = "offline"
+            }
+            friendsBusy.value = false
+        }
+
+    // ---------- v0.4: rating ----------
+    val rateTick = mutableStateOf(0)
+
+    /** Show the "rate us" card after a week of use, unless already rated or hidden recently. */
+    fun showRateCard(daysLogged: Int): Boolean {
+        @Suppress("UNUSED_VARIABLE") val t = rateTick.value
+        val app = getApplication<Application>()
+        return daysLogged >= 5 && !Prefs.rated(app) && Prefs.rateHiddenUntil(app) <= today()
+    }
+
+    fun rateLater() {
+        Prefs.hideRate(getApplication(), today() + 14)
+        rateTick.value++
+    }
+
+    fun markRated() {
+        Prefs.setRated(getApplication())
+        rateTick.value++
     }
 
     /** Hide a "try this" suggestion for a week. */

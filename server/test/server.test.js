@@ -103,3 +103,35 @@ test('billing 402 from Gemini rests the app for the day', async () => {
     (e) => e instanceof QuotaExhaustedError && e.daily === true,
   );
 });
+
+test('friends groups: create, join, score, leaderboard, leave', async () => {
+  const { srv, call } = await serve(fakeModel);
+  try {
+    const week = '2026-11-28';
+    const c = await call('/v1/groups', { name: 'Nour', title: 'Gym crew' });
+    assert.equal(c.status, 200);
+    assert.match(c.json.code, /^[A-Z2-9]{6}$/);
+    const code = c.json.code;
+    const j = await call('/v1/groups/join', { code: code.toLowerCase(), name: 'Sara<script>' }, ID2);
+    assert.equal(j.status, 200);
+    assert.equal(j.json.members.length, 2);
+    assert.ok(j.json.members.some((m) => m.name === 'Sarascript'));
+    assert.equal((await call('/v1/groups/score', { codes: [code], week, points: 120, streak: 4 })).status, 200);
+    assert.equal((await call('/v1/groups/score', { codes: [code], week, points: 99999, streak: 2 }, ID2)).status, 200);
+    const g = await call(`/v1/groups/${code}?week=${week}`);
+    assert.equal(g.status, 200);
+    assert.equal(g.json.members[0].points, 400); // clamped
+    assert.equal(g.json.members[1].me, true);
+    assert.equal(g.json.members[1].points, 120);
+    assert.equal(g.json.title, 'Gym crew');
+    // Not a member: cannot read
+    const ID3 = '323e4567-e89b-12d3-a456-426614174000';
+    assert.equal((await call(`/v1/groups/${code}?week=${week}`, null, ID3)).status, 404);
+    assert.equal((await call('/v1/groups/join', { code: 'ZZZZZZ', name: 'x' })).status, 404);
+    assert.equal((await call('/v1/groups/leave', { code }, ID2)).status, 200);
+    const after = await call(`/v1/groups/${code}?week=${week}`);
+    assert.equal(after.json.members.length, 1);
+  } finally {
+    srv.closeAllConnections(); srv.close();
+  }
+});

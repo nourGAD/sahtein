@@ -166,7 +166,7 @@ object FoodDb {
         Food("ghee", "Ghee", "سمنة", 900.0, 0.0, 0.0, 100.0, u("tbsp" to 13.0), listOf("سمنة", "سمنه", "ghee")),
     )
 
-    val all: List<Food> = base + FoodDbMore.items
+    val all: List<Food> = base + FoodDbMore.items + FoodDbV4.items
 
     val byId: Map<String, Food> = all.associateBy { it.id }
 

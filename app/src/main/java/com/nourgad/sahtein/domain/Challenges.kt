@@ -15,6 +15,7 @@ data class DayFacts(
     val onTarget: Boolean,
     val waterHit: Boolean,
     val workouts: Int,
+    val anyLogged: Boolean = allMealsLogged,
 )
 
 object Challenges {
@@ -38,4 +39,13 @@ object Challenges {
             }
             ChallengeProgress(def, done.coerceAtMost(def.goal))
         }
+}
+
+/** Points for the friends' leaderboard (max 50 a day, 350 a week). Everyone can score, whatever their goal. */
+object FriendPoints {
+    fun day(d: DayFacts, waterOn: Boolean): Int =
+        (if (d.anyLogged) 5 else 0) + (if (d.allMealsLogged) 5 else 0) + (if (d.onTarget) 10 else 0) +
+            (if (d.proteinHit) 5 else 0) + (if (waterOn && d.waterHit) 5 else 0) + 10 * d.workouts.coerceAtMost(2)
+
+    fun week(days: List<DayFacts>, waterOn: Boolean): Int = days.sumOf { day(it, waterOn) }
 }

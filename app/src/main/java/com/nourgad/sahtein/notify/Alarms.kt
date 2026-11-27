@@ -25,6 +25,8 @@ import com.nourgad.sahtein.data.waterTarget
 import com.nourgad.sahtein.domain.LangCtx
 import com.nourgad.sahtein.domain.S
 import com.nourgad.sahtein.domain.Tips
+import com.nourgad.sahtein.domain.Motivation
+import com.nourgad.sahtein.domain.MotivationFacts
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -52,6 +54,9 @@ object Alarms {
     const val MEASURE = "measure"
     const val SUPPLEMENT = "supp"
     const val ACTION_TAKEN = "supp_taken"
+    const val MOTIVATE = "motivate"
+    const val FAST_END = "fast_end"
+    const val FAST_START = "fast_start"
 
     private const val SUMMARY_CODE = 900_000
     private const val WATER_CODE = 910_001
@@ -59,11 +64,16 @@ object Alarms {
     private const val MEASURE_CODE = 910_003
     private const val WATER_ACTION_CODE = 910_004
     private const val SUPP_BASE = 920_000
+    private const val MOTIVATE_CODE = 910_005
+    private const val FAST_END_CODE = 910_006
+    private const val FAST_START_CODE = 910_007
 
     const val NOTIF_WATER = 5001
     const val NOTIF_TIP = 5002
     const val NOTIF_MEASURE = 5003
     const val NOTIF_SUPP_BASE = 6000
+    const val NOTIF_MOTIVATE = 5004
+    const val NOTIF_FAST = 5005
 
     fun createChannel(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -145,6 +155,29 @@ object Alarms {
             val pi = pending(context, SUPP_BASE + sup.id.toInt(), SUPPLEMENT, sup.id)
             if (s.supplementsOn && sup.enabled) setAt(context, nextAt(sup.minuteOfDay), pi) else am.cancel(pi)
         }
+
+        val motivate = pending(context, MOTIVATE_CODE, MOTIVATE, 0)
+        if (s.motivationOn) setAt(context, nextAt(s.motivationMinute), motivate) else am.cancel(motivate)
+
+        scheduleFasting(context)
+    }
+
+    /** "Fast goal reached" while fasting, otherwise the daily "start your fast" reminder. */
+    fun scheduleFasting(context: Context) {
+        val am = context.getSystemService(AlarmManager::class.java)
+        val s = Prefs.settings(context)
+        val started = Prefs.fastStartedAt(context)
+        val end = pending(context, FAST_END_CODE, FAST_END, 0)
+        val start = pending(context, FAST_START_CODE, FAST_START, 0)
+        if (!s.fastingOn) { am.cancel(end); am.cancel(start); return }
+        if (started > 0) {
+            val at = started + s.fastHours * 3_600_000L
+            if (at > System.currentTimeMillis()) setAt(context, at, end) else am.cancel(end)
+            am.cancel(start)
+        } else {
+            am.cancel(end)
+            setAt(context, nextAt(s.fastStartMinute), start)
+        }
     }
 
     fun scheduleIn(context: Context, slotId: Long, type: String, minutes: Int) {
@@ -173,6 +206,9 @@ object Alarms {
         am.cancel(pending(context, WATER_CODE, WATER, 0))
         am.cancel(pending(context, TIP_CODE, TIP, 0))
         am.cancel(pending(context, MEASURE_CODE, MEASURE, 0))
+        am.cancel(pending(context, MOTIVATE_CODE, MOTIVATE, 0))
+        am.cancel(pending(context, FAST_END_CODE, FAST_END, 0))
+        am.cancel(pending(context, FAST_START_CODE, FAST_START, 0))
     }
 
     fun canNotify(context: Context): Boolean =
@@ -304,6 +340,41 @@ class MealAlarmReceiver : BroadcastReceiver() {
             Alarms.ACTION_TAKEN -> {
                 Repo(context).takeSupplement(slotId)
                 nm.cancel(Alarms.NOTIF_SUPP_BASE + slotId.toInt())
+            }
+            Alarms.MOTIVATE -> {
+                if (Prefs.settings(context).motivationOn) {
+                    val plan = profile.plan()
+                    val slots = dao.slotsNow()
+                    val logs = dao.logsBetweenNow(today - 400, today)
+                    val days = Stats.allDays(logs, slots, plan, profile, dao.allSessions())
+                    val logged = days.filter { it.slotsLogged > 0 }.map { it.day }.toSet()
+                    val yesterday = days.firstOrNull { it.day == today - 1 }
+                    val losing = profile.goalWeight < profile.startWeight
+                    val done = if (losing) profile.startWeight - profile.currentWeight else profile.currentWeight - profile.startWeight
+                    val reached = if (losing) profile.currentWeight <= profile.goalWeight + 0.05 else profile.currentWeight >= profile.goalWeight - 0.05
+                    val msg = Motivation.forDay(today, MotivationFacts(
+                        streak = Stats.streak(logged, today), yesterdayLogged = (today - 1) in logged,
+                        yesterdayOnTarget = yesterday?.onTarget == true, kgDone = done.coerceAtLeast(0.0),
+                        kgLeft = kotlin.math.abs(profile.currentWeight - profile.goalWeight), losing = losing,
+                        goalReached = reached && profile.goalWeight != profile.startWeight,
+                    ))
+                    notify(context, Alarms.NOTIF_MOTIVATE, lang.t(msg.title), lang.t(msg.body).lineSequence().first(), "home",
+                        Alarms.CHANNEL_WATER, bigText = lang.t(msg.body))
+                }
+                Alarms.scheduleAll(context)
+            }
+            Alarms.FAST_END -> {
+                val s = Prefs.settings(context)
+                if (s.fastingOn && Prefs.fastStartedAt(context) > 0) {
+                    notify(context, Alarms.NOTIF_FAST, lang.t(S.fastDoneTitle), lang.t(S.fastDoneBody), "fasting", Alarms.CHANNEL_WATER)
+                }
+            }
+            Alarms.FAST_START -> {
+                val s = Prefs.settings(context)
+                if (s.fastingOn && Prefs.fastStartedAt(context) == 0L) {
+                    notify(context, Alarms.NOTIF_FAST, lang.t(S.fastStartTitle), lang.t(S.fastStartBody), "fasting", Alarms.CHANNEL_WATER)
+                }
+                Alarms.scheduleFasting(context)
             }
         }
     }

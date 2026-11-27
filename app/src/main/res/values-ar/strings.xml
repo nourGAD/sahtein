@@ -2,4 +2,6 @@
 <resources>
     <string name="app_name">صحتين</string>
     <string name="widget_desc">السعرات الفاضلة النهارده وتسجيل سريع</string>
+    <string name="widget_large_desc">السعرات والبروتين والماية النهارده مع أزرار سريعة</string>
+    <string name="widget_large_name">صحتين · النهارده</string>
 </resources>

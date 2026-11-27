@@ -89,6 +89,8 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
             req == "water" -> nav.navigate("water")
             req == "supplements" -> nav.navigate("supplements")
             req == "measure" -> nav.navigate("measurements")
+            req == "fasting" -> nav.navigate("fasting")
+            req == "friends" -> nav.navigate("friends")
         }
         onOpenHandled()
     }
@@ -185,6 +187,8 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
                 composable("water") { WaterScreen(vm, profile, padding) }
                 composable("supplements") { SupplementsScreen(vm, padding) }
                 composable("measurements") { MeasurementsScreen(vm, padding) }
+                composable("fasting") { FastingScreen(vm, padding) }
+                composable("friends") { FriendsScreen(vm, padding) }
                 composable("recipes") { RecipesScreen(vm, padding, onEdit = { nav.navigate("recipe/$it") }) }
                 composable("recipe/{id}") { e ->
                     RecipeEditor(vm, e.arguments?.getString("id")?.toLongOrNull() ?: 0L, padding, onDone = { nav.popBackStack() })
@@ -217,6 +221,8 @@ private fun titleFor(route: String, lang: LangCtx): String = when (route) {
     "water" -> lang.t(S.water)
     "supplements" -> lang.t(S.supplements)
     "measurements" -> lang.t(S.measurements)
+    "fasting" -> lang.t(S.fasting)
+    "friends" -> lang.t(S.friendsTitle)
     "recipes", "recipe" -> lang.t(S.recipes)
     "history", "day" -> lang.t(S.history)
     "week" -> lang.t(S.weeklyReport)

@@ -30,10 +30,17 @@ data class AppSettings(
     val ramadanOn: Boolean = false,
     val iftarMinute: Int = 17 * 60,
     val suhoorMinute: Int = 3 * 60 + 30,
+    // Morning motivation
+    val motivationOn: Boolean = true,
+    val motivationMinute: Int = 8 * 60 + 30,
+    // Intermittent fasting
+    val fastingOn: Boolean = false,
+    val fastHours: Int = 16,
+    val fastStartMinute: Int = 20 * 60,
 )
 
 /** Features that are off by default; the app suggests them once in a while. */
-enum class Extra { SUPPLEMENTS, MEASUREMENTS, RAMADAN, WATER, TIPS, CHALLENGES }
+enum class Extra { SUPPLEMENTS, MEASUREMENTS, RAMADAN, WATER, TIPS, CHALLENGES, FASTING, MOTIVATION }
 
 object Prefs {
     private fun sp(c: Context) = c.getSharedPreferences("sahtein", Context.MODE_PRIVATE)
@@ -74,6 +81,11 @@ object Prefs {
             ramadanOn = p.getBoolean("ramadanOn", d.ramadanOn),
             iftarMinute = p.getInt("iftarMinute", d.iftarMinute),
             suhoorMinute = p.getInt("suhoorMinute", d.suhoorMinute),
+            motivationOn = p.getBoolean("motivationOn", d.motivationOn),
+            motivationMinute = p.getInt("motivationMinute", d.motivationMinute),
+            fastingOn = p.getBoolean("fastingOn", d.fastingOn),
+            fastHours = p.getInt("fastHours", d.fastHours),
+            fastStartMinute = p.getInt("fastStartMinute", d.fastStartMinute),
         )
     }
 
@@ -86,6 +98,8 @@ object Prefs {
             .putBoolean("supplementsOn", s.supplementsOn)
             .putBoolean("measurementsOn", s.measurementsOn).putInt("measureMinute", s.measureMinute)
             .putBoolean("ramadanOn", s.ramadanOn).putInt("iftarMinute", s.iftarMinute).putInt("suhoorMinute", s.suhoorMinute)
+            .putBoolean("motivationOn", s.motivationOn).putInt("motivationMinute", s.motivationMinute)
+            .putBoolean("fastingOn", s.fastingOn).putInt("fastHours", s.fastHours).putInt("fastStartMinute", s.fastStartMinute)
             .apply()
     }
 
@@ -97,6 +111,9 @@ object Prefs {
             .put("tipsOn", s.tipsOn).put("tipMinute", s.tipMinute).put("challengesOn", s.challengesOn)
             .put("supplementsOn", s.supplementsOn).put("measurementsOn", s.measurementsOn).put("measureMinute", s.measureMinute)
             .put("ramadanOn", s.ramadanOn).put("iftarMinute", s.iftarMinute).put("suhoorMinute", s.suhoorMinute)
+            .put("motivationOn", s.motivationOn).put("motivationMinute", s.motivationMinute)
+            .put("fastingOn", s.fastingOn).put("fastHours", s.fastHours).put("fastStartMinute", s.fastStartMinute)
+            .put("nickname", nickname(c))
             .put("lang", language(c) ?: "")
     }
 
@@ -111,7 +128,11 @@ object Prefs {
             measurementsOn = j.optBoolean("measurementsOn", d.measurementsOn), measureMinute = j.optInt("measureMinute", d.measureMinute),
             ramadanOn = j.optBoolean("ramadanOn", d.ramadanOn), iftarMinute = j.optInt("iftarMinute", d.iftarMinute),
             suhoorMinute = j.optInt("suhoorMinute", d.suhoorMinute),
+            motivationOn = j.optBoolean("motivationOn", d.motivationOn), motivationMinute = j.optInt("motivationMinute", d.motivationMinute),
+            fastingOn = j.optBoolean("fastingOn", d.fastingOn), fastHours = j.optInt("fastHours", d.fastHours),
+            fastStartMinute = j.optInt("fastStartMinute", d.fastStartMinute),
         ))
+        j.optString("nickname").takeIf { it.isNotBlank() }?.let { setNickname(c, it) }
         j.optString("lang").takeIf { it == "ar" || it == "en" }?.let { setLanguage(c, it) }
     }
 
@@ -141,6 +162,38 @@ object Prefs {
                 o.getBoolean("on"), o.getInt("order"), o.optInt("before", 0))
         }
     }
+
+    // ---------------- intermittent fasting ----------------
+    /** When the current fast started (millis), or 0 when not fasting. */
+    fun fastStartedAt(c: Context): Long = sp(c).getLong("fastStartedAt", 0)
+    fun setFastStartedAt(c: Context, millis: Long) = sp(c).edit().putLong("fastStartedAt", millis).apply()
+
+    /** Finished fasts, newest first: (end millis, hours fasted). Keeps the last 30. */
+    fun fastHistory(c: Context): List<Pair<Long, Double>> {
+        val raw = sp(c).getString("fastHistory", null) ?: return emptyList()
+        val arr = JSONArray(raw)
+        return (0 until arr.length()).map { arr.getJSONObject(it).let { o -> o.getLong("end") to o.getDouble("h") } }
+    }
+
+    fun addFast(c: Context, endMillis: Long, hours: Double) {
+        val list = (listOf(endMillis to hours) + fastHistory(c)).take(30)
+        val arr = JSONArray(list.map { JSONObject().put("end", it.first).put("h", it.second) })
+        sp(c).edit().putString("fastHistory", arr.toString()).apply()
+    }
+
+    // ---------------- rating prompt ----------------
+    fun rated(c: Context): Boolean = sp(c).getBoolean("rated", false)
+    fun setRated(c: Context) = sp(c).edit().putBoolean("rated", true).apply()
+    fun rateHiddenUntil(c: Context): Long = sp(c).getLong("rateHiddenUntil", 0)
+    fun hideRate(c: Context, untilEpochDay: Long) = sp(c).edit().putLong("rateHiddenUntil", untilEpochDay).apply()
+    fun lastReviewAsk(c: Context): Long = sp(c).getLong("lastReviewAsk", 0)
+    fun setLastReviewAsk(c: Context, day: Long) = sp(c).edit().putLong("lastReviewAsk", day).apply()
+
+    // ---------------- friends' challenge groups ----------------
+    fun nickname(c: Context): String = sp(c).getString("nickname", "") ?: ""
+    fun setNickname(c: Context, name: String) = sp(c).edit().putString("nickname", name.trim().take(20)).apply()
+    fun groups(c: Context): List<String> = (sp(c).getString("groups", "") ?: "").split(",").filter { it.isNotBlank() }
+    fun setGroups(c: Context, codes: List<String>) = sp(c).edit().putString("groups", codes.distinct().joinToString(",")).apply()
 
     // ---------------- daily tip "seen" marker ----------------
     fun lastTipDay(c: Context): Long = sp(c).getLong("lastTipDay", 0)

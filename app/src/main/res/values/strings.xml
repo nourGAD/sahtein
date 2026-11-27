@@ -2,4 +2,6 @@
 <resources>
     <string name="app_name">Sahtein</string>
     <string name="widget_desc">Calories left today and quick logging</string>
+    <string name="widget_large_desc">Calories, protein and water today with quick buttons</string>
+    <string name="widget_large_name">Sahtein · Today</string>
 </resources>

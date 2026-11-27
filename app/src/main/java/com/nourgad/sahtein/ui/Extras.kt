@@ -151,6 +151,8 @@ fun SuggestionCard(extra: Extra, onTurnOn: () -> Unit, onNotNow: () -> Unit) {
         Extra.RAMADAN -> "🌙" to S.suggestRamadan
         Extra.TIPS -> "💡" to S.suggestTips
         Extra.CHALLENGES -> "🏆" to S.suggestChallenges
+        Extra.FASTING -> "⏱️" to S.suggestFasting
+        Extra.MOTIVATION -> "☀️" to S.suggestMotivation
     }
     AppCard(color = MaterialTheme.colorScheme.primaryContainer) {
         Row(verticalAlignment = Alignment.Top) {
@@ -184,7 +186,8 @@ fun orphanLogs(logs: List<FoodLog>, slots: List<MealSlot>): List<FoodLog> {
 /** Optional features that are off and not snoozed, in the order we suggest them. */
 fun pendingSuggestion(s: AppSettings, hidden: (Extra) -> Boolean): Extra? = listOf(
     Extra.WATER to s.waterOn, Extra.TIPS to s.tipsOn, Extra.SUPPLEMENTS to s.supplementsOn,
-    Extra.MEASUREMENTS to s.measurementsOn, Extra.CHALLENGES to s.challengesOn, Extra.RAMADAN to s.ramadanOn,
+    Extra.MEASUREMENTS to s.measurementsOn, Extra.CHALLENGES to s.challengesOn, Extra.MOTIVATION to s.motivationOn,
+    Extra.FASTING to s.fastingOn, Extra.RAMADAN to s.ramadanOn,
 ).firstOrNull { (e, on) -> !on && !hidden(e) }?.first
 
 fun takenToday(logs: List<SupplementLog>, day: Long): Set<Long> = logs.filter { it.epochDay == day }.map { it.supplementId }.toSet()

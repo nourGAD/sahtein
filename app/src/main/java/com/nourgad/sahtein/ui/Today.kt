@@ -134,12 +134,19 @@ fun TodayScreen(
                 QuickAction("🔍", tr(S.find), Modifier.weight(1f)) { onQuick(1) }
             }
         }
+        val loggedDays = stats.filter { it.slotsLogged > 0 }.map { it.day }.toSet()
+        if (settings.motivationOn) item {
+            MotivationCard(profile, loggedDays, stats.firstOrNull { it.day == today - 1 }?.onTarget == true, today)
+        }
+        if (settings.fastingOn || vm.fastStartedAt.value > 0) item { FastingCard(vm, onOpen = { onOpen("fasting") }) }
+        if (vm.showRateCard(loggedDays.size)) item { RateCard(vm) }
         if (suggestion != null) item {
             SuggestionCard(suggestion, onTurnOn = {
                 when (suggestion) {
                     com.nourgad.sahtein.data.Extra.SUPPLEMENTS -> { vm.turnOn(suggestion); onOpen("supplements") }
                     com.nourgad.sahtein.data.Extra.MEASUREMENTS -> { vm.turnOn(suggestion); onOpen("measurements") }
                     com.nourgad.sahtein.data.Extra.RAMADAN -> onOpen("settings")
+                    com.nourgad.sahtein.data.Extra.FASTING -> { vm.turnOn(suggestion); onOpen("fasting") }
                     else -> vm.turnOn(suggestion)
                 }
             }, onNotNow = { vm.snoozeSuggestion(suggestion) })

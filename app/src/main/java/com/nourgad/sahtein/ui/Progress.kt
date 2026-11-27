@@ -77,6 +77,12 @@ fun ProgressScreen(vm: AppVM, profile: Profile, padding: PaddingValues, onOpen: 
                     modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)), color = Purple, drawStopIndicator = {})
             }
         }
+        item { GoalCard(profile, weights, today) }
+        item {
+            androidx.compose.material3.Button(onClick = { onOpen("friends") }, modifier = Modifier.fillMaxWidth()) {
+                Text("🏁 ${tr(S.friendsTitle)}")
+            }
+        }
         if (settings.challengesOn) item { ChallengesCard(challenges) }
         item {
             androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -85,6 +91,9 @@ fun ProgressScreen(vm: AppVM, profile: Profile, padding: PaddingValues, onOpen: 
                 }
                 androidx.compose.material3.OutlinedButton(onClick = { onOpen("water") }, modifier = Modifier.weight(1f)) {
                     Text("💧 ${tr(S.water)}")
+                }
+                androidx.compose.material3.OutlinedButton(onClick = { onOpen("fasting") }, modifier = Modifier.weight(1f)) {
+                    Text("⏱️ ${tr(S.fasting)}")
                 }
             }
         }

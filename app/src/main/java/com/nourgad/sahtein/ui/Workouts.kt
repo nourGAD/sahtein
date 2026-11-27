@@ -133,9 +133,9 @@ fun levelLabel(level: Int, arabic: Boolean) = when (level) {
     else -> if (arabic) "متقدم" else "Advanced"
 }
 
-fun openYoutube(context: android.content.Context, e: Exercise) {
+fun openYoutube(context: android.content.Context, e: Exercise, arabic: Boolean = false) {
     try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(e.youtubeUrl())))
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(if (arabic) e.arabicSearchUrl() else e.youtubeUrl())))
     } catch (_: Exception) {
         Toast.makeText(context, "YouTube", Toast.LENGTH_SHORT).show()
     }
@@ -157,6 +157,9 @@ fun ExerciseScreen(id: String, padding: PaddingValues, onLogThis: (Exercise) -> 
         item {
             Button(onClick = { openYoutube(ctx, e) }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text(tr(S.watchYoutube))
+            }
+            androidx.compose.material3.OutlinedButton(onClick = { openYoutube(ctx, e, arabic = true) }, modifier = Modifier.fillMaxWidth()) {
+                Text("🇪🇬 ${tr(S.arabicVideos)}")
             }
         }
         item {

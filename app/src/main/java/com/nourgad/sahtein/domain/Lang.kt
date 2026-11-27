@@ -328,4 +328,96 @@ object S {
     val followUp = Tx("You haven't logged", "لسه ماسجلتش", "لسه ماسجلتيش")
     val snooze = Tx("Snooze 15 min", "أجّل ١٥ دقيقة", "أجّلي ١٥ دقيقة")
     val skipped = Tx("Skipped", "مكلتش", "مكلتيش")
+
+    // ---------- v0.4 ----------
+    val arabicVideos = Tx("Arabic explanations", "شروحات بالعربي")
+    val more = Tx("More", "المزيد")
+    val you = Tx("you", "إنت", "إنتي")
+    val code = Tx("Code", "الكود")
+    val create = Tx("Create", "اعمل", "اعملي")
+    val join = Tx("Join", "انضم", "انضمي")
+    val leave = Tx("Leave", "اخرج", "اخرجي")
+    val invite = Tx("Invite", "ادعي صحابك", "ادعي صحابك")
+    val leaveConfirm = Tx("Leave this challenge group?", "تخرج من مجموعة التحدي دي؟", "تخرجي من مجموعة التحدي دي؟")
+
+    // Goal
+    val goalTitle = Tx("Your goal", "هدفك")
+    val goalLeft = Tx("Left to go", "فاضل")
+    val goalTrend = Tx("Your trend", "معدلك")
+    val goalEta = Tx("Expected at this pace", "هتوصل بالمعدل ده")
+    val goalEtaPlan = Tx("Expected with your plan", "هتوصل لو مشيت على الخطة", "هتوصلي لو مشيتي على الخطة")
+    val goalNeedWeights = Tx("Log your weight once a week to see your real trend.",
+        "سجّل وزنك مرة في الأسبوع عشان تشوف معدلك الحقيقي.", "سجّلي وزنك مرة في الأسبوع عشان تشوفي معدلك الحقيقي.")
+    val goalReached = Tx("Goal reached! 🏆 Set a new goal or keep your weight steady.",
+        "وصلت لهدفك! 🏆 حط هدف جديد أو حافظ على وزنك.", "وصلتي لهدفك! 🏆 حطي هدف جديد أو حافظي على وزنك.")
+    val plateauTitle = Tx("Your weight hasn't moved for 2 weeks (plateau). It's normal, try:",
+        "وزنك ثابت من أسبوعين (ثبات). ده طبيعي، جرّب:", "وزنك ثابت من أسبوعين (ثبات). ده طبيعي، جرّبي:")
+    val wrongWayTitle = Tx("Your weight is going the other way lately. Try:",
+        "وزنك ماشي عكس هدفك الفترة دي. جرّب:", "وزنك ماشي عكس هدفك الفترة دي. جرّبي:")
+
+    // Motivation
+    val motivation = Tx("Morning motivation", "رسالة تحفيز الصبح")
+    val motivationTime = Tx("Motivation time", "ميعاد رسالة التحفيز")
+    val suggestMotivation = Tx("Want a short motivating message and one small step every morning?",
+        "تحب توصلك رسالة تحفيز وخطوة صغيرة كل يوم الصبح؟", "تحبي توصلك رسالة تحفيز وخطوة صغيرة كل يوم الصبح؟")
+
+    // Fasting
+    val fasting = Tx("Intermittent fasting", "الصيام المتقطع")
+    val suggestFasting = Tx("Doing intermittent fasting (like 16:8)? Turn on the fasting timer and reminders.",
+        "بتعمل صيام متقطع (زي ١٦:٨)؟ شغّل تايمر الصيام والتنبيهات.", "بتعملي صيام متقطع (زي ١٦:٨)؟ شغّلي تايمر الصيام والتنبيهات.")
+    val fastStart = Tx("Start fast", "ابدأ الصيام", "ابدئي الصيام")
+    val fastEnd = Tx("End fast", "افطر", "افطري")
+    val fastStartedEarlier = Tx("I started earlier…", "بدأت بدري…", "بدأت بدري…")
+    val fastNotStarted = Tx("Not fasting now. Start when you finish your last meal.",
+        "مش صايم دلوقتي. ابدأ أول ما تخلص آخر وجبة.", "مش صايمة دلوقتي. ابدئي أول ما تخلصي آخر وجبة.")
+    val fastLeft = Tx("Left:", "فاضل:")
+    val fastGoalReached = Tx("Goal reached! 🎉 You can break your fast.", "وصلت للهدف! 🎉 تقدر تفطر.", "وصلتي للهدف! 🎉 تقدري تفطري.")
+    val fastPlan = Tx("Fasting plan", "نظام الصيام")
+    val fastReminder = Tx("Remind me to start at", "فكّرني أبدأ الساعة", "فكّريني أبدأ الساعة")
+    val fastRemindersOn = Tx("Fasting reminders", "تنبيهات الصيام")
+    val fastHistory = Tx("Recent fasts", "آخر مرات صيام")
+    val fastDoneTitle = Tx("Fast complete! 🎉", "خلصت صيامك! 🎉", "خلصتي صيامك! 🎉")
+    val fastDoneBody = Tx("You reached your fasting goal. Break it with protein and vegetables.",
+        "وصلت لهدف الصيام. افطر على بروتين وخضار.", "وصلتي لهدف الصيام. افطري على بروتين وخضار.")
+    val fastStartTitle = Tx("Time to start your fast ⏱️", "وقت تبدأ صيامك ⏱️", "وقت تبدئي صيامك ⏱️")
+    val fastStartBody = Tx("Finished eating? Tap to start the timer.", "خلصت أكل؟ دوس عشان تبدأ التايمر.", "خلصتي أكل؟ دوسي عشان تبدئي التايمر.")
+    val fastWarning = Tx(
+        "Fasting isn't for everyone. Don't fast if you are pregnant or breastfeeding, under 18, have diabetes, an eating disorder history or take medicines with food. Ask your doctor first.",
+        "الصيام المتقطع مش مناسب للكل. متصومش لو عندك سكر أو بتاخد أدوية مع الأكل أو عندك تاريخ مع اضطرابات الأكل أو سنك أقل من ١٨. اسأل دكتورك الأول.",
+        "الصيام المتقطع مش مناسب للكل. متصوميش لو حامل أو بترضعي أو عندك سكر أو بتاخدي أدوية مع الأكل أو عندك تاريخ مع اضطرابات الأكل أو سنك أقل من ١٨. اسألي دكتورتك الأول.",
+    )
+
+    // Friends' challenge
+    val friendsTitle = Tx("Challenge your friends", "اتحدى صحابك", "اتحدي صحابك")
+    val friendsHow = Tx("Create a group, share the code, and compete on weekly points. The board resets every Saturday.",
+        "اعمل مجموعة وابعت الكود لصحابك واتنافسوا على نقاط الأسبوع. الترتيب بيبدأ من جديد كل سبت.",
+        "اعملي مجموعة وابعتي الكود لصحابك واتنافسوا على نقاط الأسبوع. الترتيب بيبدأ من جديد كل سبت.")
+    val nickname = Tx("Your nickname", "اسمك في التحدي")
+    val friendsPrivacy = Tx("Only your nickname, weekly points and streak are shared. Never your food or weight.",
+        "بيتشارك اسمك ونقاطك والستريك بس. أكلك ووزنك عمرهم ما بيتشاركوا.")
+    val friendsJoin = Tx("Join with a code", "ادخل بكود", "ادخلي بكود")
+    val friendsCreate = Tx("Or create a new group", "أو اعمل مجموعة جديدة", "أو اعملي مجموعة جديدة")
+    val friendsNeedName = Tx("Save a nickname first.", "احفظ اسمك الأول.", "احفظي اسمك الأول.")
+    val friendsNotFound = Tx("No group with this code.", "مفيش مجموعة بالكود ده.")
+    val friendsFull = Tx("This group is full (20 people).", "المجموعة دي كاملة (٢٠ واحد).")
+    val friendsOffline = Tx("No connection. Try again later.", "مفيش نت. جرّب تاني بعدين.", "مفيش نت. جرّبي تاني بعدين.")
+    val friendsPointsTitle = Tx("How to score", "إزاي تجمع نقاط", "إزاي تجمعي نقاط")
+    val ptsLogged = Tx("Log any meal", "سجّلت أي وجبة", "سجّلتي أي وجبة")
+    val ptsAllMeals = Tx("Log all your meals", "سجّلت كل وجباتك", "سجّلتي كل وجباتك")
+    val ptsTarget = Tx("Stay on target", "فضلت في الهدف", "فضلتي في الهدف")
+    val ptsProtein = Tx("Hit your protein", "حققت هدف البروتين", "حققتي هدف البروتين")
+    val ptsWater = Tx("Hit your water goal", "شربت هدف الماية", "شربتي هدف الماية")
+    val ptsWorkout = Tx("Each workout (max 2 a day)", "كل تمرين (بحد أقصى ٢ في اليوم)")
+
+    // Rating & contact
+    val rateTitle = Tx("Enjoying Sahtein?", "عاجبك صحتين؟", "عاجبك صحتين؟")
+    val rateBody = Tx("A quick rating on Google Play helps other people find the app and keeps it free. Thank you! 💚",
+        "تقييم سريع على جوجل بلاي بيساعد ناس تانية تلاقي التطبيق وبيخليه مجاني. شكراً! 💚")
+    val rateNow = Tx("Rate now", "قيّم دلوقتي", "قيّمي دلوقتي")
+    val rateApp = Tx("Rate the app", "قيّم التطبيق", "قيّمي التطبيق")
+    val shareApp = Tx("Share with a friend", "ابعته لصاحبك", "ابعتيه لصاحبتك")
+    val contactUs = Tx("Contact us", "تواصل معانا", "تواصلي معانا")
+    val contactWhatsapp = Tx("WhatsApp: suggestions & problems", "واتساب: اقتراحات ومشاكل")
+    val contactPortfolio = Tx("About the developer", "عن المطوّر")
+    val privacyPolicy = Tx("Privacy policy", "سياسة الخصوصية")
 }

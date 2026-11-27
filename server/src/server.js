@@ -3,6 +3,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { dayKey, nextReset, MemoryStore, FirestoreStore } from './quota.js';
 import { callGemini, postProcess, buildUserText, QuotaExhaustedError } from './gemini.js';
+import { handleGroups, MemoryGroups, FirestoreGroups } from './groups.js';
 
 export const config = {
   port: Number(process.env.PORT || 8080),
@@ -77,7 +78,7 @@ function restPayload(cfg, reason, userUsed) {
   };
 }
 
-export function createHandler(cfg, store, gemini = callGemini) {
+export function createHandler(cfg, store, gemini = callGemini, groups = new MemoryGroups()) {
   return async function handler(req, res) {
     try {
       const url = new URL(req.url, 'http://x');
@@ -88,6 +89,7 @@ export function createHandler(cfg, store, gemini = callGemini) {
       if (!UUID.test(installId)) return send(res, 400, { error: 'bad_install_id' });
       const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
       if (!ipAllowed(ip, cfg.ipPerMinute)) return send(res, 429, { error: 'slow_down', retry_after_s: 60 });
+      if (await handleGroups(req, res, url, installId, groups, readJson, send)) return;
       const day = dayKey(cfg.tz);
 
       if (req.method === 'GET' && url.pathname === '/v1/quota') {
@@ -159,14 +161,18 @@ export function createHandler(cfg, store, gemini = callGemini) {
 
 async function main() {
   let store;
+  let groups;
   if (config.store === 'memory') {
     store = new MemoryStore();
+    groups = new MemoryGroups();
   } else {
     const { Firestore } = await import('@google-cloud/firestore');
-    store = new FirestoreStore(new Firestore());
+    const db = new Firestore();
+    store = new FirestoreStore(db);
+    groups = new FirestoreGroups(db);
   }
   if (!config.apiKey) console.warn('GEMINI_API_KEY is not set');
-  http.createServer(createHandler(config, store)).listen(config.port, () => {
+  http.createServer(createHandler(config, store, callGemini, groups)).listen(config.port, () => {
     console.log(`sahtein-ai listening on ${config.port} (model ${config.model}, global ${config.globalLimit}/day, user ${config.userLimit}/day)`);
   });
 }

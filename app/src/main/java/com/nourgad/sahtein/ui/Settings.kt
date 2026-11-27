@@ -181,6 +181,8 @@ fun SettingsScreen(vm: AppVM, profile: Profile, padding: PaddingValues, onOpen: 
         item { ExtrasSettings(vm, onOpen) }
         item { SectionTitle(tr(S.backup)) }
         item { BackupCard(vm) }
+        item { SectionTitle(tr(S.contactUs)) }
+        item { ContactCard() }
         item {
             Text(tr(S.disclaimer), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick = { confirmWipe = true }) {
@@ -219,6 +221,15 @@ private fun ExtrasSettings(vm: AppVM, onOpen: (String) -> Unit) {
         ExtraRow("📏", tr(S.measurements), st.measurementsOn, { on -> vm.updateSettings { it.copy(measurementsOn = on) } }) { onOpen("measurements") }
         ExtraRow("🍲", tr(S.recipes), true, null) { onOpen("recipes") }
         ExtraRow("🏆", tr(S.challengesTitle), st.challengesOn, { on -> vm.updateSettings { it.copy(challengesOn = on) } })
+        ExtraRow("☀️", tr(S.motivation), st.motivationOn, { on -> vm.updateSettings { it.copy(motivationOn = on) } })
+        if (st.motivationOn) Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(tr(S.motivationTime), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = { pickTime(ctx, st.motivationMinute) { m -> vm.updateSettings { it.copy(motivationMinute = m) } } }) {
+                Text(minuteLabel(st.motivationMinute))
+            }
+        }
+        ExtraRow("⏱️", tr(S.fasting), st.fastingOn, { on -> vm.updateSettings { it.copy(fastingOn = on) } }) { onOpen("fasting") }
+        ExtraRow("🏁", tr(S.friendsTitle), true, null) { onOpen("friends") }
         ExtraRow("💡", tr(S.tipOfDay), st.tipsOn, { on -> vm.updateSettings { it.copy(tipsOn = on) } })
         if (st.tipsOn) Row(verticalAlignment = Alignment.CenterVertically) {
             Text(tr(S.dailyTipTime), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
