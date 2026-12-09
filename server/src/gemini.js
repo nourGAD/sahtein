@@ -153,8 +153,8 @@ export function buildUserText({ mode, text, mealName, answers, previous }) {
 export const THINKING_OPTIONS = [{ thinkingLevel: 'minimal' }, { thinkingLevel: 'low' }, { thinkingBudget: 0 }, null];
 
 /** Index of the first thinking option the model accepted; remembered so later calls skip the rejected ones. */
-let thinkingStart = 0;
-export function resetThinkingCache() { thinkingStart = 0; }
+const thinkingStart = new Map(); // per model
+export function resetThinkingCache() { thinkingStart.clear(); }
 
 export class GeminiTimeoutError extends Error {}
 
@@ -167,7 +167,7 @@ export async function callGemini({ apiKey, model, userText, imageBase64, fetchIm
   const deadline = Date.now() + timeoutMs;
   let res;
   let used = null;
-  for (let i = thinkingStart; i < THINKING_OPTIONS.length; i++) {
+  for (let i = thinkingStart.get(model) || 0; i < THINKING_OPTIONS.length; i++) {
     const thinking = THINKING_OPTIONS[i];
     const generationConfig = { temperature: 0.2, responseMimeType: 'application/json', responseSchema: RESPONSE_SCHEMA };
     if (thinking) generationConfig.thinkingConfig = thinking;
@@ -193,7 +193,7 @@ export async function callGemini({ apiKey, model, userText, imageBase64, fetchIm
     }
     if (res.status === 400 && i < THINKING_OPTIONS.length - 1) {
       const detail = await res.clone().text();
-      if (/thinking/i.test(detail)) { thinkingStart = i + 1; continue; } // not accepted by this model: try the next
+      if (/thinking/i.test(detail)) { thinkingStart.set(model, i + 1); continue; } // not accepted by this model: try the next
     }
     used = thinking;
     break;
@@ -211,6 +211,6 @@ export async function callGemini({ apiKey, model, userText, imageBase64, fetchIm
   const json = await res.json();
   const text = json?.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
   if (!text) throw new Error('Gemini returned no content');
-  console.log('gemini_ok', `${Date.now() - started}ms`, JSON.stringify(used), imageBase64 ? 'photo' : 'text');
+  console.log('gemini_ok', model, `${Date.now() - started}ms`, JSON.stringify(used), imageBase64 ? 'photo' : 'text');
   return JSON.parse(text);
 }

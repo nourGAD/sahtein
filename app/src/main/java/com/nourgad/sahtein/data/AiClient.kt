@@ -182,7 +182,9 @@ class AiClient(private val context: Context) {
         fun encodePhoto(context: Context, uri: Uri, maxSide: Int = 1024): String? {
             val cr = context.contentResolver
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
+            // With inJustDecodeBounds decodeStream always returns null, so check the size instead of the result.
+            cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
             var sample = 1
             while (bounds.outWidth / (sample * 2) >= maxSide && bounds.outHeight / (sample * 2) >= maxSide) sample *= 2
             val bmp = cr.openInputStream(uri)?.use {

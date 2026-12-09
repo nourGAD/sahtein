@@ -9,6 +9,9 @@ export const config = {
   port: Number(process.env.PORT || 8080),
   apiKey: process.env.GEMINI_API_KEY || '',
   model: process.env.GEMINI_MODEL || 'gemini-flash-latest',
+  // Faster model used when the main one is too slow or failing (set to 'none' to disable).
+  fallbackModel: process.env.GEMINI_FALLBACK_MODEL || 'gemini-flash-lite-latest',
+  primaryTimeoutMs: Number(process.env.PRIMARY_TIMEOUT_MS || 25000),
   globalLimit: Number(process.env.DAILY_GLOBAL_LIMIT || 300),
   userLimit: Number(process.env.PER_USER_LIMIT || 8),
   maxRefines: Number(process.env.MAX_REFINES || 2),
@@ -130,11 +133,19 @@ export function createHandler(cfg, store, gemini = callGemini, groups = new Memo
           ? body.answers.slice(0, 3).map((a) => ({ question: String(a.question || '').slice(0, 160), answer: String(a.answer || '').slice(0, 80) }))
           : [];
         const previous = isRefine && Array.isArray(body.previous) ? body.previous.slice(0, 15) : null;
-        raw = await gemini({
-          apiKey: cfg.apiKey, model: cfg.model,
-          userText: buildUserText({ mode, text, mealName: String(body.meal || '').slice(0, 40), answers, previous }),
-          imageBase64: image || null,
-        });
+        const userText = buildUserText({ mode, text, mealName: String(body.meal || '').slice(0, 40), answers, previous });
+        const hasFallback = cfg.fallbackModel && cfg.fallbackModel !== 'none' && cfg.fallbackModel !== cfg.model;
+        try {
+          raw = await gemini({
+            apiKey: cfg.apiKey, model: cfg.model, userText, imageBase64: image || null,
+            timeoutMs: hasFallback ? cfg.primaryTimeoutMs : 55000,
+          });
+        } catch (e) {
+          // Too slow or failing (not a quota problem): answer with the faster model instead.
+          if (!hasFallback || (e instanceof QuotaExhaustedError && e.daily)) throw e;
+          console.warn('gemini_fallback', e.message);
+          raw = await gemini({ apiKey: cfg.apiKey, model: cfg.fallbackModel, userText, imageBase64: image || null, timeoutMs: 28000 });
+        }
       } catch (e) {
         await store.refund(day, installId, isRefine).catch(() => {});
         if (e instanceof QuotaExhaustedError) {

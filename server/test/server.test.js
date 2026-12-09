@@ -167,3 +167,21 @@ test('notes: fills a missing Arabic note from the items', async () => {
   assert.equal(noteOr('', items, 'en'), 'Estimate: Koshary 450 g.');
   assert.ok(noteOr('x '.repeat(200), items, 'en').length <= 221);
 });
+
+test('falls back to the faster model when the main one times out', async () => {
+  const { GeminiTimeoutError } = await import('../src/gemini.js');
+  const models = [];
+  const slowThenFast = async ({ model }) => {
+    models.push(model);
+    if (model === 'main') throw new GeminiTimeoutError('slow');
+    return fakeModel();
+  };
+  const { srv, call } = await serve(slowThenFast, new MemoryStore(), { ...cfg, model: 'main', fallbackModel: 'lite' });
+  try {
+    const r = await call('/v1/analyze', { mode: 'text', text: 'كشري' });
+    assert.equal(r.status, 200);
+    assert.deepEqual(models, ['main', 'lite']);
+  } finally {
+    srv.closeAllConnections(); srv.close();
+  }
+});
