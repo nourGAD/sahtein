@@ -7,7 +7,7 @@
 #   KEY_PASSWORD       the key password (same as the keystore password if you used one password)
 #
 # Use: GitHub → Actions → "Build Play Store bundle (.aab)" → Run workflow → enter the version,
-# or push a tag named release-<version> (e.g. release-0.5.3) to build with the default settings.
+# or push a tag release-<version> or a branch release/<version> (e.g. release/0.5.3) to build with the defaults.
 # When it finishes, download the .aab + mapping from the repo's Releases page (tag v<name>-<code>).
 # Releases don't use the Actions artifact storage; only the 5 newest builds are kept.
 #
@@ -17,6 +17,7 @@ name: Build Play Store bundle (.aab)
 on:
   push:
     tags: ['release-*']
+    branches: ['release/**']
   workflow_dispatch:
     inputs:
       version_code:
@@ -54,7 +55,8 @@ jobs:
           REQUESTED_VN: ${{ inputs.version_name }}
           REF_NAME: ${{ github.ref_name }}
         run: |
-          VN="${REQUESTED_VN:-${REF_NAME#release-}}"
+          REF_VN="${REF_NAME#release-}"; REF_VN="${REF_VN#release/}"
+          VN="${REQUESTED_VN:-$REF_VN}"
           VC="${REQUESTED_VC:-auto}"
           if ! [[ "$VN" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9]+)*$ ]]; then echo "::error::Invalid version name"; exit 1; fi
           if [ "$VC" = "auto" ]; then
