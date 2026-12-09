@@ -104,7 +104,16 @@ class AiClient(private val context: Context) {
         return post("/v1/refine", body)
     }
 
-    private suspend fun post(path: String, body: JSONObject): AiResult = withContext(Dispatchers.IO) {
+    /** Tries once more after a short pause when the server says "busy" quickly (e.g. a per-minute limit). */
+    private suspend fun post(path: String, body: JSONObject): AiResult {
+        val started = System.currentTimeMillis()
+        val first = postOnce(path, body)
+        if (first !is AiResult.Busy || System.currentTimeMillis() - started > 15_000) return first
+        kotlinx.coroutines.delay(3_000)
+        return postOnce(path, body)
+    }
+
+    private suspend fun postOnce(path: String, body: JSONObject): AiResult = withContext(Dispatchers.IO) {
         if (!configured) return@withContext AiResult.NotConfigured
         try {
             val (code, json) = request("POST", path, body)

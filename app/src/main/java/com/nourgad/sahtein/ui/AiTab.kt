@@ -48,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -243,6 +244,18 @@ private fun LoadingCard(label: String) {
             Text("🍽️", style = MaterialTheme.typography.displayMedium, modifier = Modifier.scale(s))
             Spacer(Modifier.height(12.dp))
             Text(label, style = MaterialTheme.typography.titleMedium)
+            var seconds by remember { mutableIntStateOf(0) }
+            LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); seconds++ } }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                if (seconds < 8) tr(S.aiWaitShort) else "${tr(S.aiWaitLong)} ($seconds s)",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (seconds >= 8) {
+                Spacer(Modifier.height(10.dp))
+                val tip = remember(seconds / 8) { com.nourgad.sahtein.domain.Tips.all.random() }
+                Text("💡 ${tr(tip)}", style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
         }
     }
 }

@@ -420,4 +420,8 @@ object S {
     val contactWhatsapp = Tx("WhatsApp: suggestions & problems", "واتساب: اقتراحات ومشاكل")
     val contactPortfolio = Tx("About the developer", "عن المطوّر")
     val privacyPolicy = Tx("Privacy policy", "سياسة الخصوصية")
+
+    // v0.4.1
+    val aiWaitShort = Tx("Usually takes 5–20 seconds", "عادةً بياخد من ٥ لـ ٢٠ ثانية")
+    val aiWaitLong = Tx("Still working on it, almost there…", "لسه شغال عليها، قربنا…")
 }
