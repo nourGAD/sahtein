@@ -141,8 +141,8 @@ export function createHandler(cfg, store, gemini = callGemini, groups = new Memo
             timeoutMs: hasFallback ? cfg.primaryTimeoutMs : 55000,
           });
         } catch (e) {
-          // Too slow or failing (not a quota problem): answer with the faster model instead.
-          if (!hasFallback || (e instanceof QuotaExhaustedError && e.daily)) throw e;
+          // Slow, failing or out of quota: the fallback model has its own (separate) free quota.
+          if (!hasFallback) throw e;
           console.warn('gemini_fallback', e.message);
           raw = await gemini({ apiKey: cfg.apiKey, model: cfg.fallbackModel, userText, imageBase64: image || null, timeoutMs: 28000 });
         }

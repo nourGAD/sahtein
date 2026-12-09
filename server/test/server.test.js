@@ -185,3 +185,21 @@ test('falls back to the faster model when the main one times out', async () => {
     srv.closeAllConnections(); srv.close();
   }
 });
+
+test('uses the fallback model when the main one is out of daily quota', async () => {
+  const { QuotaExhaustedError } = await import('../src/gemini.js');
+  const models = [];
+  const gem = async ({ model }) => {
+    models.push(model);
+    if (model === 'main') throw new QuotaExhaustedError('quota', true);
+    return fakeModel();
+  };
+  const { srv, call } = await serve(gem, new MemoryStore(), { ...cfg, model: 'main', fallbackModel: 'lite2' });
+  try {
+    const r = await call('/v1/analyze', { mode: 'text', text: 'فول' });
+    assert.equal(r.status, 200);
+    assert.deepEqual(models, ['main', 'lite2']);
+  } finally {
+    srv.closeAllConnections(); srv.close();
+  }
+});
