@@ -425,3 +425,11 @@ object S {
     val aiWaitShort = Tx("Usually takes 5–20 seconds", "عادةً بياخد من ٥ لـ ٢٠ ثانية")
     val aiWaitLong = Tx("Still working on it, almost there…", "لسه شغال عليها، قربنا…")
 }
+
+/** Shows the default meal names (saved in the language used at sign-up) in the current language. */
+fun slotName(name: String, lang: LangCtx): String {
+    val n = name.trim()
+    val tx = listOf(S.breakfast, S.lunch, S.dinner, S.snack, S.suhoor, S.iftar)
+        .firstOrNull { n.equals(it.en, ignoreCase = true) || n == it.arM || n == it.arF }
+    return tx?.let { lang.t(it) } ?: name
+}

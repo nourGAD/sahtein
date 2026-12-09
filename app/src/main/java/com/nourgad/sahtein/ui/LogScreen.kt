@@ -69,6 +69,7 @@ import com.nourgad.sahtein.domain.Food
 import com.nourgad.sahtein.domain.FoodDb
 import com.nourgad.sahtein.domain.MealParser
 import com.nourgad.sahtein.domain.S
+import com.nourgad.sahtein.domain.slotName
 import com.nourgad.sahtein.domain.Units
 import com.nourgad.sahtein.domain.Verdicts
 import kotlin.math.roundToInt
@@ -97,7 +98,7 @@ fun LogScreen(vm: AppVM, profile: Profile, slotId: Long, day: Long, padding: Pad
 
     Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding())) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Text("${slot.name} · ${tr(S.thisMeal)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("${slotName(slot.name, lang)} · ${tr(S.thisMeal)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(6.dp))
             val mine = dayLogs.filter { it.slotId == slotId }
             if (mine.isEmpty()) {
@@ -112,7 +113,7 @@ fun LogScreen(vm: AppVM, profile: Profile, slotId: Long, day: Long, padding: Pad
             }
         }
         when (tab) {
-            0 -> AiTab(vm, day, slotId, slot.name, onLogNormally = { tab = 1 })
+            0 -> AiTab(vm, day, slotId, slotName(slot.name, lang), onLogNormally = { tab = 1 })
             1 -> SearchTab(onPick = { adding = it }, onBarcode = { barcode = it })
             2 -> VoiceTab(onAddAll = { items -> vm.addMany(day, slotId, items, "voice") })
             3 -> RecentTab(vm, onReadd = { vm.readd(day, slotId, it) }, onCopyYesterday = { vm.copyYesterday(day, slotId) })

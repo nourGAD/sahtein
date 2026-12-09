@@ -24,6 +24,7 @@ import com.nourgad.sahtein.data.waterSchedule
 import com.nourgad.sahtein.data.waterTarget
 import com.nourgad.sahtein.domain.LangCtx
 import com.nourgad.sahtein.domain.S
+import com.nourgad.sahtein.domain.slotName
 import com.nourgad.sahtein.domain.Tips
 import com.nourgad.sahtein.domain.Motivation
 import com.nourgad.sahtein.domain.MotivationFacts
@@ -262,8 +263,8 @@ class MealAlarmReceiver : BroadcastReceiver() {
                 val slot = dao.slot(slotId) ?: return
                 if (dao.logsForNow(today).none { it.slotId == slotId }) {
                     val title = if (type == Alarms.MEAL && slot.remindBefore > 0) {
-                        lang.pick("${slot.name} in ${slot.remindBefore} min 🍽️", "${slot.name} كمان ${slot.remindBefore} دقيقة 🍽️")
-                    } else slot.name + lang.t(S.mealTime)
+                        slotName(slot.name, lang).let { n -> lang.pick("$n in ${slot.remindBefore} min 🍽️", "$n كمان ${slot.remindBefore} دقيقة 🍽️") }
+                    } else slotName(slot.name, lang) + lang.t(S.mealTime)
                     notify(context, notifId, title, lang.t(S.speak), "log:$slotId", Alarms.CHANNEL) {
                         addAction(0, lang.t(S.snooze), Alarms.actionIntent(context, Alarms.ACTION_SNOOZE, slotId))
                         addAction(0, lang.t(S.skipped), Alarms.actionIntent(context, Alarms.ACTION_SKIP, slotId))
@@ -275,7 +276,7 @@ class MealAlarmReceiver : BroadcastReceiver() {
             Alarms.FOLLOW_UP -> {
                 val slot = dao.slot(slotId) ?: return
                 if (dao.logsForNow(today).none { it.slotId == slotId }) {
-                    notify(context, notifId, "${lang.t(S.followUp)} ${slot.name}", lang.t(S.speak), "log:$slotId", Alarms.CHANNEL)
+                    notify(context, notifId, "${lang.t(S.followUp)} ${slotName(slot.name, lang)}", lang.t(S.speak), "log:$slotId", Alarms.CHANNEL)
                 }
             }
             Alarms.ACTION_SNOOZE -> {

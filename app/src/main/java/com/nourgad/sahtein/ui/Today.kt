@@ -42,6 +42,7 @@ import com.nourgad.sahtein.data.info
 import com.nourgad.sahtein.domain.LangCtx
 import com.nourgad.sahtein.domain.Plan
 import com.nourgad.sahtein.domain.S
+import com.nourgad.sahtein.domain.slotName
 import com.nourgad.sahtein.domain.Units
 import com.nourgad.sahtein.domain.Verdicts
 import java.time.LocalDate
@@ -160,7 +161,7 @@ fun TodayScreen(
                 onManage = { onOpen("supplements") })
         }
         if (ideaSlot != null && ideas.isNotEmpty()) item {
-            IdeasCard(ideaSlot.name, ideaBudget.roundToInt(), ideas, onLog = { vm.logIdea(today, ideaSlot.id, it) })
+            IdeasCard(slotName(ideaSlot.name, lang), ideaBudget.roundToInt(), ideas, onLog = { vm.logIdea(today, ideaSlot.id, it) })
         }
         items(slots.size) { i ->
             MealCard(slots[i], slots, logs, target, plan, lang, onAdd = { onLog(slots[i].id) }, onDelete = { vm.deleteLog(it) },
@@ -190,7 +191,7 @@ fun MealCard(
     AppCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("$emoji ${slot.name}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("$emoji ${slotName(slot.name, lang)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text("${minuteLabel(slot.minuteOfDay)} · ${tr(S.budget)} ${verdict.budget} ${tr(S.kcal)}",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -236,7 +237,7 @@ fun summaryText(
         .append(LocalDate.ofEpochDay(day).format(DateTimeFormatter.ofPattern("d MMM"))).append("\n\n")
     slots.forEach { s ->
         val items = logs.filter { it.epochDay == day && it.slotId == s.id }
-        sb.append("🍽️ ").append(s.name).append(": ").append(items.sumOf { it.kcal }.roundToInt()).append(" ").append(lang.t(S.kcal)).append("\n")
+        sb.append("🍽️ ").append(slotName(s.name, lang)).append(": ").append(items.sumOf { it.kcal }.roundToInt()).append(" ").append(lang.t(S.kcal)).append("\n")
         items.forEach {
             sb.append("   • ").append(it.displayName(lang.arabic))
             if (it.foodId != "custom") sb.append(" (").append(fmt(it.qty)).append(" ").append(Units.label(it.unit, lang)).append(")")
