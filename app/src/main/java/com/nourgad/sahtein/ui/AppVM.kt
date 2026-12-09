@@ -276,9 +276,9 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     val lastBackup = mutableStateOf(com.nourgad.sahtein.data.AutoBackup.lastAt(app))
 
     fun setBackupFolder(uri: android.net.Uri?) = viewModelScope.launch {
-        runCatching { com.nourgad.sahtein.data.AutoBackup.setFolder(getApplication(), uri) }
+        val saved = runCatching { com.nourgad.sahtein.data.AutoBackup.setFolder(getApplication(), uri) }.isSuccess
         backupFolder.value = com.nourgad.sahtein.data.AutoBackup.folderName(getApplication())
-        if (uri != null) backupNow {}
+        if (saved && uri != null) backupNow {}
         lastBackup.value = com.nourgad.sahtein.data.AutoBackup.lastAt(getApplication())
     }
 

@@ -94,9 +94,11 @@ fun SettingsScreen(vm: AppVM, profile: Profile, padding: PaddingValues, onOpen: 
                     NumberField(tr(S.goalWeight), goal, { goal = it.take(5) })
                     Button(onClick = {
                         val b = birth.toIntOrNull(); val h = height.toDoubleOrNull(); val c = current.toDoubleOrNull(); val g = goal.toDoubleOrNull()
-                        if (b != null && h != null && c != null && g != null && h in 120.0..230.0 && c in 30.0..300.0 && g in 30.0..300.0) {
+                        if (b != null && b in 1920..(java.time.LocalDate.now().year - 10) && h != null && c != null && g != null && h in 120.0..230.0 && c in 30.0..300.0 && g in 30.0..300.0) {
                             if (c != profile.currentWeight) vm.logWeight(c)
                             save(profile.copy(birthYear = b, heightCm = h, currentWeight = c, goalWeight = g))
+                        } else {
+                            android.widget.Toast.makeText(ctx, lang.pick("Check your birth year, height and weight.", "راجع سنة الميلاد والطول والوزن."), android.widget.Toast.LENGTH_SHORT).show()
                         }
                     }) { Text(tr(S.save)) }
                 }
@@ -187,6 +189,27 @@ fun SettingsScreen(vm: AppVM, profile: Profile, padding: PaddingValues, onOpen: 
         if (vm.me.value?.admin == true) item {
             androidx.compose.material3.Button(onClick = { onOpen("admin") }, modifier = Modifier.fillMaxWidth()) {
                 Text("🛡️ ${tr(S.adminPanel)}")
+            }
+        }
+        item { SectionTitle(lang.pick("App information & feedback", "معلومات التطبيق والملاحظات")) }
+        item {
+            AppCard {
+                val version = com.nourgad.sahtein.BuildConfig.VERSION_NAME
+                val code = com.nourgad.sahtein.BuildConfig.VERSION_CODE
+                Text("Sahtein $version ($code)", fontWeight = FontWeight.SemiBold)
+                Text(lang.pick("Share a bug report template with version and Android information. Your health data is not included.",
+                    "شارك نموذج للإبلاغ عن مشكلة مع إصدار التطبيق والأندرويد. بياناتك الصحية غير مرفقة."),
+                    style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = {
+                    val report = lang.pick(
+                        "Sahtein feedback\nApp: $version ($code)\nAndroid: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\n\nWhat happened?\nSteps to reproduce:\nExpected result:",
+                        "ملاحظات صحتين\nالإصدار: $version ($code)\nأندرويد: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\n\nالمشكلة:\nخطوات التكرار:\nالنتيجة المتوقعة:")
+                    val share = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, report)
+                    }
+                    ctx.startActivity(Intent.createChooser(share, lang.pick("Share feedback", "شارك ملاحظاتك")))
+                }, modifier = Modifier.fillMaxWidth()) { Text(lang.pick("Share feedback", "شارك ملاحظاتك")) }
             }
         }
         item { SectionTitle(tr(S.contactUs)) }

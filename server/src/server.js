@@ -33,8 +33,11 @@ function sign(payload, secret) {
   return `${data}.${mac}`;
 }
 function verify(token, secret) {
-  const [data, mac] = String(token || '').split('.');
-  if (!data || !mac) return null;
+  if (typeof token !== 'string' || token.length > 2048) return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [data, mac] = parts;
+  if (!/^[A-Za-z0-9_-]+$/.test(data) || !/^[A-Za-z0-9_-]+$/.test(mac)) return null;
   const expected = crypto.createHmac('sha256', secret).update(data).digest('base64url');
   if (mac.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(expected))) return null;
   try { return JSON.parse(Buffer.from(data, 'base64url').toString('utf8')); } catch { return null; }
@@ -62,11 +65,16 @@ function readJson(req, max) {
     let size = 0; const chunks = [];
     req.on('data', (c) => {
       size += c.length;
-      if (size > max) { reject(Object.assign(new Error('too large'), { status: 413 })); req.destroy(); return; }
+      if (size > max) { chunks.length = 0; reject(Object.assign(new Error('too large'), { status: 413 })); return; }
       chunks.push(c);
     });
     req.on('end', () => {
-      try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); }
+      if (size > max) return;
+      try {
+        const value = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {};
+        if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('bad json');
+        resolve(value);
+      }
       catch { reject(Object.assign(new Error('bad json'), { status: 400 })); }
     });
     req.on('error', reject);
@@ -121,7 +129,7 @@ export function createHandler(cfg, store, gemini = callGemini, groups = new Memo
       let sessionId = null;
       if (isRefine) {
         const tok = verify(body.session, cfg.sessionSecret);
-        if (!tok || tok.u !== installId || tok.d !== day) return send(res, 400, { error: 'bad_session' });
+        if (!tok || tok.u !== installId || tok.d !== day || !UUID.test(tok.n || '')) return send(res, 400, { error: 'bad_session' });
         sessionId = tok.n;
       }
 
@@ -131,10 +139,11 @@ export function createHandler(cfg, store, gemini = callGemini, groups = new Memo
         return send(res, 429, restPayload(cfg, r.reason, r.userUsed, userLimit));
       }
 
+      let out;
       let raw;
       try {
         const answers = Array.isArray(body.answers)
-          ? body.answers.slice(0, 3).map((a) => ({ question: String(a.question || '').slice(0, 160), answer: String(a.answer || '').slice(0, 80) }))
+          ? body.answers.filter((a) => a && typeof a === 'object').slice(0, 3).map((a) => ({ question: String(a.question || '').slice(0, 160), answer: String(a.answer || '').slice(0, 80) }))
           : [];
         const previous = isRefine && Array.isArray(body.previous) ? body.previous.slice(0, 15) : null;
         const userText = buildUserText({ mode, text, mealName: String(body.meal || '').slice(0, 40), answers, previous });
@@ -150,8 +159,9 @@ export function createHandler(cfg, store, gemini = callGemini, groups = new Memo
           console.warn('gemini_fallback', e.message);
           raw = await gemini({ apiKey: cfg.apiKey, model: cfg.fallbackModel, userText, imageBase64: image || null, timeoutMs: 28000 });
         }
+        out = postProcess(raw);
       } catch (e) {
-        await store.refund(day, installId, isRefine).catch(() => {});
+        await store.refund(day, installId, isRefine, sessionId).catch(() => {});
         if (e instanceof QuotaExhaustedError) {
           if (e.daily) {
             await store.markExhausted(day).catch(() => {});
@@ -164,7 +174,6 @@ export function createHandler(cfg, store, gemini = callGemini, groups = new Memo
         return send(res, 502, { error: 'ai_failed' });
       }
 
-      const out = postProcess(raw);
       const session = isRefine ? body.session : sign({ u: installId, d: day, n: crypto.randomUUID() }, cfg.sessionSecret);
       return send(res, 200, { ...out, session, quota: { used: r.userUsed, limit: userLimit, resets_at: nextReset(cfg.tz) } });
     } catch (e) {

@@ -2,7 +2,20 @@ name: Build APK
 on:
   push:
   workflow_dispatch:
+  pull_request:
+permissions:
+  contents: read
 jobs:
+  backend-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run backend regression tests
+        working-directory: server
+        run: npm test
   build:
     runs-on: ubuntu-latest
     steps:
@@ -13,14 +26,14 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v5
       - name: Build debug APK
-        run: ./gradlew assembleDebug lintVitalRelease --stacktrace
+        run: ./gradlew testDebugUnitTest assembleDebug lintVitalRelease --stacktrace
       # New Room schema versions must be committed so future database migrations work; print any new one.
       - name: New database schema files
         run: |
           for f in $(git ls-files --others --exclude-standard app/schemas); do echo "=== $f"; cat "$f"; echo; echo "=== END"; done
       # Only keep the test APK when the workflow is started by hand (saves the free artifact storage).
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/upgrade/')
         with:
           name: sahtein-debug-apk
           path: app/build/outputs/apk/debug/*.apk

@@ -135,14 +135,19 @@ fun GoalCard(profile: Profile, weights: List<WeightEntry>, today: Long) {
         f.trendKgWeek?.let {
             StatRow(tr(S.goalTrend), "${if (it > 0) "+" else ""}${"%.2f".format(it)} ${tr(S.kg)} / ${lang.pick("week", "أسبوع")}")
         }
-        f.eta?.let {
+        if (f.trendKgWeek != null && f.trendKgWeek < -0.9) {
+            Text(lang.pick("Your recent weight change is faster than expected. Consider discussing it with a qualified clinician.",
+                "تغير وزنك مؤخرًا أسرع من المتوقع. يُفضل مناقشته مع طبيب أو أخصائي تغذية."),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (!plan.under18) f.eta?.let {
             StatRow(if (f.etaFromTrend) tr(S.goalEta) else tr(S.goalEtaPlan),
                 it.format(DateTimeFormatter.ofPattern("d MMM yyyy")))
         }
         if (f.trendKgWeek == null) {
             Text(tr(S.goalNeedWeights), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (f.plateau || f.wrongWay) {
+        if (!plan.under18 && (f.plateau || f.wrongWay) && (f.trendKgWeek == null || f.trendKgWeek >= -0.9)) {
             Spacer(Modifier.height(8.dp))
             AppCard(color = Amber.copy(alpha = 0.15f)) {
                 Text(if (f.plateau) tr(S.plateauTitle) else tr(S.wrongWayTitle), fontWeight = FontWeight.SemiBold)

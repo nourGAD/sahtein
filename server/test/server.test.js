@@ -264,3 +264,39 @@ test('users: sharing, admin claim, AI bonus, messages, announcements, group prof
     srv.closeAllConnections(); srv.close();
   }
 });
+
+test('malformed JSON payloads and Unicode session signatures return 400', async () => {
+  const { srv, call } = await serve(fakeModel);
+  try {
+    assert.equal((await call('/v1/analyze', [])).status, 400);
+    assert.equal((await call('/v1/refine', { mode: 'text', text: 'meal', session: 'abc.' + 'é'.repeat(43) })).status, 400);
+  } finally { srv.closeAllConnections(); srv.close(); }
+});
+
+test('invalid AI result refunds the original analysis credit', async () => {
+  const { srv, call } = await serve(async () => ({ items: 'not a list' }));
+  try {
+    assert.equal((await call('/v1/analyze', { mode: 'text', text: 'meal' })).status, 502);
+    assert.equal((await call('/v1/quota')).json.used, 0);
+  } finally { srv.closeAllConnections(); srv.close(); }
+});
+
+test('failed refinement can be retried without losing the refinement allowance', async () => {
+  let n = 0;
+  const { srv, call } = await serve(async () => {
+    if (++n === 2) throw new Error('temporary failure');
+    return fakeModel();
+  });
+  try {
+    const a = await call('/v1/analyze', { mode: 'text', text: 'meal' });
+    const payload = { mode: 'text', text: 'meal', session: a.json.session };
+    assert.equal((await call('/v1/refine', payload)).status, 502);
+    assert.equal((await call('/v1/refine', payload)).status, 200);
+    assert.equal((await call('/v1/refine', payload)).status, 429);
+  } finally { srv.closeAllConnections(); srv.close(); }
+});
+
+test('nextReset follows local midnight across DST transitions', () => {
+  assert.equal(nextReset('America/New_York', new Date('2026-03-08T05:00:00Z')), '2026-03-09T04:00:00.000Z');
+  assert.equal(nextReset('America/New_York', new Date('2026-11-01T04:00:00Z')), '2026-11-02T05:00:00.000Z');
+});

@@ -54,11 +54,11 @@ object Calc {
         val floor = max(bmr, if (female) 1200.0 else 1500.0)
         val under18 = age < 18
         val wantsLoss = goalKg < weightKg - 0.1 && !under18
-        val maxPace = weightKg * 0.01
-        val pace = if (wantsLoss) min(paceKgWeek, maxPace) else 0.0
+        val maxPace = min(weightKg * 0.01, 0.9).coerceAtLeast(0.0)
+        val pace = if (wantsLoss) (paceKgWeek.takeIf { it.isFinite() }?.coerceIn(0.0, maxPace) ?: 0.0) else 0.0
         val capped = wantsLoss && paceKgWeek > maxPace
         var target = tdee - pace * KCAL_PER_KG / 7.0
-        target = max(target, if (wantsLoss) floor else tdee)
+        target = max(target, floor)
         // Real pace after the floor is applied
         val realPace = max(0.0, (tdee - target) * 7.0 / KCAL_PER_KG)
         val weeks = if (realPace > 0.01) (weightKg - goalKg) / realPace else null
@@ -70,11 +70,11 @@ object Calc {
         return Plan(
             bmr = bmr.roundToInt(),
             tdee = tdee.roundToInt(),
-            targetKcal = target.roundToInt(),
+            targetKcal = ceil(target).toInt(),
             proteinG = protein.roundToInt(),
             carbsG = carbs.roundToInt(),
             fatG = fat.roundToInt(),
-            floorKcal = floor.roundToInt(),
+            floorKcal = ceil(floor).toInt(),
             paceKgWeek = realPace,
             paceCapped = capped,
             maintenance = !wantsLoss,
@@ -138,6 +138,7 @@ object Verdicts {
         val big = mine.maxBy { it.kcal }
         val perUnit = if (big.qty > 0) big.kcal / big.qty else big.kcal
         val step = if (big.unit == "g") 10.0 else if (big.qty <= 1.0) 0.5 else 1.0
+        if (perUnit <= 0.0 || !perUnit.isFinite()) return MealVerdict(kind, budget.roundToInt(), eaten.roundToInt(), lowProtein)
         val units = min(big.qty, ceil(overBy / perUnit / step) * step)
         return MealVerdict(
             kind, budget.roundToInt(), eaten.roundToInt(), lowProtein,
@@ -147,5 +148,5 @@ object Verdicts {
 
     /** Whole-day status: within ±10% of target and not below the floor. */
     fun dayOnTarget(eaten: Double, target: Int, floor: Int): Boolean =
-        eaten >= floor * 0.95 && eaten in target * 0.9..target * 1.1
+        eaten >= floor && eaten in target * 0.9..target * 1.1
 }

@@ -27,7 +27,7 @@ data class GoalForecast(
 object Goal {
     /** Least-squares slope (kg per day) of the weigh-ins in the last [days] days. */
     fun slopePerDay(points: List<WeighIn>, today: Long, days: Int = 28): Double? {
-        val pts = points.filter { it.epochDay > today - days }.sortedBy { it.epochDay }
+        val pts = points.filter { it.epochDay in (today - days + 1)..today && it.kg.isFinite() && it.kg > 0 }.sortedBy { it.epochDay }
         if (pts.size < 3) return null
         if (pts.last().epochDay - pts.first().epochDay < 10) return null
         val mx = pts.map { it.epochDay.toDouble() }.average()
@@ -61,24 +61,24 @@ object Goal {
         val eta: LocalDate?
         val fromTrend: Boolean
         when {
-            reached -> { eta = null; fromTrend = false }
+            reached || (losing && trendWeek != null && trendWeek < -0.9) -> { eta = null; fromTrend = false }
             towardGoal -> {
                 val daysLeft = (remaining / abs(slope)).roundToLong().coerceAtMost(3650)
                 eta = LocalDate.ofEpochDay(today + daysLeft); fromTrend = true
             }
             planPaceKgWeek > 0.01 && losing -> {
-                val daysLeft = (remaining / planPaceKgWeek * 7).roundToLong().coerceAtMost(3650)
+                val daysLeft = (remaining / planPaceKgWeek.coerceAtMost(0.9) * 7).roundToLong().coerceAtMost(3650)
                 eta = LocalDate.ofEpochDay(today + daysLeft); fromTrend = false
             }
             else -> { eta = null; fromTrend = false }
         }
 
-        val recent = points.filter { it.epochDay > today - 15 }.sortedBy { it.epochDay }
+        val recent = points.filter { it.epochDay in (today - 14)..today }.sortedBy { it.epochDay }
         val plateau = !reached && goalKg != startKg && recent.size >= 3 &&
             recent.last().epochDay - recent.first().epochDay >= 12 &&
             abs(recent.last().kg - recent.first().kg) < 0.25 &&
             (slope == null || abs(slope * 14) < 0.3)
-        val wrongWay = !reached && slope != null && points.count { it.epochDay > today - 28 } >= 3 &&
+        val wrongWay = !reached && slope != null && points.count { it.epochDay in (today - 27)..today } >= 3 &&
             ((losing && slope > 0.02) || (!losing && slope < -0.02))
         return GoalForecast(progress, remaining, trendWeek, eta, fromTrend, reached, plateau && !wrongWay, wrongWay)
     }
@@ -95,8 +95,8 @@ object Goal {
         Tx("Sleep 7+ hours and watch salt: water retention can hide fat loss for 1–2 weeks.",
             "نام ٧ ساعات أو أكتر وخد بالك من الملح: احتباس الماية ممكن يخبي نزول الدهون أسبوع أو اتنين.",
             "نامي ٧ ساعات أو أكتر وخدي بالك من الملح: احتباس الماية ممكن يخبي نزول الدهون أسبوع أو اتنين."),
-        Tx("Still stuck after 3 weeks? Lower your target by 100–150 kcal (never below the safety floor).",
-            "لسه واقف بعد ٣ أسابيع؟ قلل هدفك ١٠٠–١٥٠ سعر (ومتنزلش تحت الحد الآمن).",
-            "لسه واقف بعد ٣ أسابيع؟ قللي هدفك ١٠٠–١٥٠ سعر (ومتنزليش تحت الحد الآمن)."),
+        Tx("If progress is concerning, review your goals with a qualified clinician or dietitian rather than cutting more food.",
+            "لو التقدم مقلق، راجع أهدافك مع طبيب أو أخصائي تغذية بدل ما تقلل أكلك أكتر.",
+            "لو التقدم مقلق، راجعي أهدافك مع طبيب أو أخصائي تغذية بدل ما تقللي أكلك أكتر."),
     )
 }

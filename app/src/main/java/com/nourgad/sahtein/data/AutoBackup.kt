@@ -20,16 +20,16 @@ object AutoBackup {
     fun lastAt(c: Context): Long = sp(c).getLong("last", 0)
 
     fun setFolder(c: Context, uri: Uri?) {
-        folder(c)?.let { old ->
-            runCatching { c.contentResolver.releasePersistableUriPermission(old, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
-        }
-        if (uri != null) {
-            c.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-        }
+        val old = folder(c)
+        if (old == uri) return
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        // Keep the previous permission until the new folder is successfully authorized.
+        if (uri != null) c.contentResolver.takePersistableUriPermission(uri, flags)
+        old?.let { runCatching { c.contentResolver.releasePersistableUriPermission(it, flags) } }
         sp(c).edit().putString("folder", uri?.toString()).putLong("last", 0).apply()
     }
 
-    fun folderName(c: Context): String? = folder(c)?.let { DocumentFile.fromTreeUri(c, it)?.name }
+    fun folderName(c: Context): String? = runCatching { folder(c)?.let { DocumentFile.fromTreeUri(c, it)?.name } }.getOrNull()
 
     /** Writes the backup when a day has passed since the last one (or now when [force]). Returns true on success. */
     suspend fun runIfDue(c: Context, force: Boolean = false): Boolean = withContext(Dispatchers.IO) {

@@ -7,15 +7,16 @@ export function dayKey(tz, now = new Date()) {
 
 /** ISO time of the next local midnight in tz. */
 export function nextReset(tz, now = new Date()) {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat('en-US', {
-      timeZone: tz, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit',
-      hour: '2-digit', minute: '2-digit', second: '2-digit',
-    }).formatToParts(now).map((p) => [p.type, p.value]),
-  );
-  const hour = Number(parts.hour) % 24;
-  const secsIntoDay = hour * 3600 + Number(parts.minute) * 60 + Number(parts.second);
-  return new Date(now.getTime() + (86400 - secsIntoDay) * 1000).toISOString();
+  // Search for the first instant whose local date changes; handles 23/25-hour DST days.
+  const day = dayKey(tz, now);
+  let lo = Math.floor(now.getTime() / 1000);
+  let hi = lo + 48 * 3600;
+  while (hi - lo > 1) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (dayKey(tz, new Date(mid * 1000)) === day) lo = mid;
+    else hi = mid;
+  }
+  return new Date(hi * 1000).toISOString();
 }
 
 /** In-memory store, for local runs and tests only (not shared between Cloud Run instances). */
@@ -39,8 +40,9 @@ export class MemoryStore {
     return { ok: true, userUsed: u.count };
   }
 
-  async refund(day, user, isRefine) {
+  async refund(day, user, isRefine, sessionId = null) {
     const d = this.days.get(day); if (d && d.count > 0) d.count -= 1;
+    if (isRefine && sessionId) { const s = this.sessions.get(sessionId); if (s && s.refines > 0) s.refines -= 1; }
     if (!isRefine) { const u = this.users.get(`${day}_${user}`); if (u && u.count > 0) u.count -= 1; }
   }
 
@@ -85,11 +87,13 @@ export class FirestoreStore {
     });
   }
 
-  async refund(day, user, isRefine) {
+  async refund(day, user, isRefine, sessionId = null) {
     const dayRef = this.db.collection('ai_days').doc(day);
     const userRef = this.db.collection('ai_users').doc(`${day}_${user}`);
     await this.db.runTransaction(async (tx) => {
-      const [dSnap, uSnap] = await Promise.all([tx.get(dayRef), tx.get(userRef)]);
+      const sessRef = isRefine && sessionId ? this.db.collection('ai_sessions').doc(sessionId) : null;
+      const [dSnap, uSnap, sSnap] = await Promise.all([tx.get(dayRef), tx.get(userRef), sessRef ? tx.get(sessRef) : Promise.resolve(null)]);
+      if (sSnap?.exists && sSnap.data().refines > 0) tx.update(sessRef, { refines: sSnap.data().refines - 1 });
       if (dSnap.exists && dSnap.data().count > 0) tx.update(dayRef, { count: dSnap.data().count - 1 });
       if (!isRefine && uSnap.exists && uSnap.data().count > 0) tx.update(userRef, { count: uSnap.data().count - 1 });
     });

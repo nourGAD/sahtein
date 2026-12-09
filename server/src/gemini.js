@@ -81,7 +81,9 @@ export function noteOr(note, items, lang) {
 }
 
 export function postProcess(raw) {
-  const items = (raw.items ?? []).slice(0, 15).map((it) => {
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.items)) throw new Error('invalid AI response');
+  const objects = (v) => Array.isArray(v) ? v.filter((x) => x && typeof x === 'object' && !Array.isArray(x)) : [];
+  const items = objects(raw.items).slice(0, 15).map((it) => {
     const grams = clamp(Number(it.grams), 0, 3000);
     const cat = it.food_id ? BY_ID.get(it.food_id) : undefined;
     let per = cat
@@ -116,11 +118,11 @@ export function postProcess(raw) {
     };
   }).filter((it) => it.grams > 0);
 
-  const questions = (raw.questions ?? []).slice(0, 3).map((q, i) => ({
+  const questions = objects(raw.questions).slice(0, 3).map((q, i) => ({
     id: String(q.id || `q${i + 1}`).slice(0, 30),
     question_en: String(q.question_en ?? '').slice(0, 160),
     question_ar: String(q.question_ar ?? '').slice(0, 160),
-    options: (q.options ?? []).slice(0, 4).map((o) => ({ en: String(o.en ?? '').slice(0, 60), ar: String(o.ar ?? '').slice(0, 60) })),
+    options: objects(q.options).slice(0, 4).map((o) => ({ en: String(o.en ?? '').slice(0, 60), ar: String(o.ar ?? '').slice(0, 60) })),
   })).filter((q) => q.options.length >= 2);
 
   const total = items.reduce((s, it) => s + it.kcal, 0);

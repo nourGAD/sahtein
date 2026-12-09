@@ -75,9 +75,27 @@ object Backup {
 
     /** Replaces everything on this phone with the backup. Returns false if the file isn't a Sahtein backup. */
     suspend fun import(context: Context, uri: Uri): Boolean = withContext(Dispatchers.IO) {
-        val text = context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: return@withContext false
+        // Bound imported data before parsing to prevent out-of-memory failures.
+        val text = context.contentResolver.openInputStream(uri)?.use { input ->
+            val buffer = ByteArray(8192)
+            val out = java.io.ByteArrayOutputStream()
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                if (out.size() + count > 32 * 1024 * 1024) return@withContext false
+                out.write(buffer, 0, count)
+            }
+            out.toString(Charsets.UTF_8.name())
+        } ?: return@withContext false
         val root = try { JSONObject(text) } catch (_: Exception) { return@withContext false }
-        if (root.optString("app") != "sahtein") return@withContext false
+        if (root.optString("app") != "sahtein" || root.optInt("version", -1) !in 1..VERSION) return@withContext false
+        // Reject incomplete or newer backups before clearing any local data.
+        val profile = root.optJSONObject("profile") ?: return@withContext false
+        if (profile.optInt("birthYear") !in 1920..(java.time.LocalDate.now().year - 10) ||
+            profile.optDouble("heightCm") !in 120.0..230.0 ||
+            listOf("startWeight", "currentWeight", "goalWeight").any { profile.optDouble(it) !in 30.0..300.0 }) return@withContext false
+        if (listOf("slots", "logs", "weights", "sessions", "sets").any { root.optJSONArray(it) == null } ||
+            root.getJSONArray("slots").length() == 0) return@withContext false
         val db = AppDb.get(context)
         val dao = db.dao()
         db.withTransaction {

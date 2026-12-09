@@ -92,8 +92,8 @@ object S {
         "هدفك عمره ما هينزل تحت الحد الآمن.",
     )
     val paceCapped = Tx(
-        "We lowered your pace to 1% of your body weight per week to keep it safe.",
-        "قللنا المعدل لـ ١٪ من وزنك في الأسبوع عشان يبقى آمن.",
+        "We adjusted your pace to stay within conservative weekly limits.",
+        "عدلنا المعدل عشان يفضل في الحدود الأسبوعية المناسبة.",
     )
 
     // Meals

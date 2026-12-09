@@ -32,8 +32,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // Can be overridden from the release workflow: -PVERSION_CODE=3 -PVERSION_NAME=0.3.0
-        versionCode = (project.findProperty("VERSION_CODE") as String?)?.toIntOrNull() ?: 9
-        versionName = (project.findProperty("VERSION_NAME") as String?) ?: "0.5.1"
+        versionCode = (project.findProperty("VERSION_CODE") as String?)?.toIntOrNull() ?: 20
+        versionName = (project.findProperty("VERSION_NAME") as String?) ?: "0.5.2"
         buildConfigField("String", "AI_BASE_URL", "\"$aiBaseUrl\"")
     }
 
@@ -77,6 +77,7 @@ ksp {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     val composeBom = platform("androidx.compose:compose-bom:2025.06.01")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")
