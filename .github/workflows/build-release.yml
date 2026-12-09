@@ -6,7 +6,8 @@
 #   KEY_ALIAS          upload
 #   KEY_PASSWORD       the key password (same as the keystore password if you used one password)
 #
-# Use: GitHub → Actions → "Build Play Store bundle (.aab)" → Run workflow → enter the version.
+# Use: GitHub → Actions → "Build Play Store bundle (.aab)" → Run workflow → enter the version,
+# or push a tag named release-<version> (e.g. release-0.5.3) to build with the default settings.
 # When it finishes, download the .aab + mapping from the repo's Releases page (tag v<name>-<code>).
 # Releases don't use the Actions artifact storage; only the 5 newest builds are kept.
 #
@@ -14,10 +15,12 @@
 # then pick a track when running. The bundle, mapping file, debug symbols and release notes are uploaded for you.
 name: Build Play Store bundle (.aab)
 on:
+  push:
+    tags: ['release-*']
   workflow_dispatch:
     inputs:
       version_code:
-        description: "Version code (must be higher than the last upload). 'auto' = 10 + run number"
+        description: "Version code (must be higher than the last upload). 'auto' = one more than the newest release"
         required: true
         default: "auto"
       version_name:
@@ -44,18 +47,28 @@ jobs:
     env:
       HAS_PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
     steps:
-      - name: Work out the version code
+      - uses: actions/checkout@v5
+      - name: Work out the version
         env:
           REQUESTED_VC: ${{ inputs.version_code }}
-          VN: ${{ inputs.version_name }}
+          REQUESTED_VN: ${{ inputs.version_name }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          VC="$REQUESTED_VC"
+          VN="${REQUESTED_VN:-${REF_NAME#release-}}"
+          VC="${REQUESTED_VC:-auto}"
           if ! [[ "$VN" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9]+)*$ ]]; then echo "::error::Invalid version name"; exit 1; fi
-          if [ "$VC" = "auto" ] || [ -z "$VC" ]; then VC=$((10 + ${{ github.run_number }})); fi
+          if [ "$VC" = "auto" ]; then
+            # One more than the newest code already released (tags look like v0.5.1-19), never below 21:
+            # 20 was used by the 0.5.2 test bundle.
+            LAST=$(git ls-remote --tags origin 'v*' | sed -n 's#.*refs/tags/v[^-]*-\([0-9]*\)$#\1#p' | sort -n | tail -1)
+            VC=$(( ${LAST:-0} + 1 ))
+            [ "$VC" -lt 21 ] && VC=21
+          fi
           if ! [[ "$VC" =~ ^[1-9][0-9]{0,9}$ ]] || [ "$VC" -gt 2100000000 ]; then echo "::error::Invalid version code"; exit 1; fi
+          echo "VN=$VN" >> "$GITHUB_ENV"
           echo "VC=$VC" >> "$GITHUB_ENV"
-          echo "Version code: $VC"
-      - uses: actions/checkout@v5
+          echo "TRACK=${{ inputs.track || 'none' }}" >> "$GITHUB_ENV"
+          echo "Version: $VN ($VC)"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -80,8 +93,6 @@ jobs:
             echo "keyPassword=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
           } > keystore.properties
       - name: Build signed bundle
-        env:
-          VN: ${{ inputs.version_name }}
         run: ./gradlew testDebugUnitTest bundleRelease -PVERSION_CODE="$VC" -PVERSION_NAME="$VN" --stacktrace
       - name: Remove signing files
         if: always()
@@ -89,7 +100,6 @@ jobs:
       - name: Publish on the Releases page
         env:
           GH_TOKEN: ${{ github.token }}
-          VN: ${{ inputs.version_name }}
         run: |
           mkdir -p out
           cp app/build/outputs/bundle/release/app-release.aab "out/sahtein-$VN-$VC.aab"
@@ -104,7 +114,7 @@ jobs:
           gh release list --limit 100 --json tagName -q '.[].tagName' | grep '^v' | tail -n +6 |
             while read -r old; do gh release delete "$old" --yes --cleanup-tag; done
       - name: Release notes for Google Play
-        if: env.HAS_PLAY == 'true' && inputs.track != 'none'
+        if: env.HAS_PLAY == 'true' && env.TRACK != 'none'
         env:
           NOTES_AR: ${{ inputs.notes_ar }}
           NOTES_EN: ${{ inputs.notes_en }}
@@ -114,14 +124,14 @@ jobs:
           printf '%s' "$NOTES_EN" > whatsnew/whatsnew-en-US
           ls out
       - name: Upload to Google Play
-        if: env.HAS_PLAY == 'true' && inputs.track != 'none'
+        if: env.HAS_PLAY == 'true' && env.TRACK != 'none'
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.nourgad.sahtein
           releaseFiles: app/build/outputs/bundle/release/app-release.aab
-          releaseName: ${{ inputs.version_name }} (${{ env.VC }})
-          track: ${{ inputs.track }}
+          releaseName: ${{ env.VN }} (${{ env.VC }})
+          track: ${{ env.TRACK }}
           status: completed
           mappingFile: app/build/outputs/mapping/release/mapping.txt
           debugSymbols: ${{ hashFiles('app/build/outputs/native-debug-symbols/release/native-debug-symbols.zip') != '' && 'app/build/outputs/native-debug-symbols/release/native-debug-symbols.zip' || '' }}
