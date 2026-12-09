@@ -16,11 +16,11 @@ on:
       version_code:
         description: "Version code (must be higher than the last upload)"
         required: true
-        default: "5"
+        default: "6"
       version_name:
         description: "Version name shown to users"
         required: true
-        default: "0.4.0"
+        default: "0.4.1"
 permissions:
   contents: write
 jobs:

@@ -67,6 +67,16 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number.isFinite(v) ? v : 
 const r1 = (v) => Math.round(v * 10) / 10;
 
 /** Turns the model's answer into final numbers; catalog values win when an id matches. */
+/** The model's note if it is usable, otherwise a short summary built from the items. */
+export function noteOr(note, items, lang) {
+  const n = String(note ?? '').trim();
+  const ok = lang === 'ar' ? /[\u0600-\u06FF]/.test(n) : n.length > 0 && !/[\u0600-\u06FF]{3,}/.test(n);
+  if (ok) return n.length > 220 ? `${n.slice(0, 217).replace(/\s+\S*$/, '')}…` : n;
+  if (!items.length) return '';
+  const list = items.map((it) => `${lang === 'ar' ? it.name_ar || it.name_en : it.name_en || it.name_ar} ${it.grams} ${lang === 'ar' ? 'جم' : 'g'}`);
+  return lang === 'ar' ? `التقدير: ${list.join('، ')}.` : `Estimate: ${list.join(', ')}.`;
+}
+
 export function postProcess(raw) {
   const items = (raw.items ?? []).slice(0, 15).map((it) => {
     const grams = clamp(Number(it.grams), 0, 3000);
@@ -114,8 +124,8 @@ export function postProcess(raw) {
   return {
     items,
     questions,
-    note_en: String(raw.note_en ?? '').slice(0, 300),
-    note_ar: String(raw.note_ar ?? '').slice(0, 300),
+    note_en: noteOr(raw.note_en, items, 'en'),
+    note_ar: noteOr(raw.note_ar, items, 'ar'),
     total_kcal: total,
     total_low: items.reduce((s, it) => s + it.kcal_low, 0),
     total_high: items.reduce((s, it) => s + it.kcal_high, 0),
@@ -140,16 +150,24 @@ export function buildUserText({ mode, text, mealName, answers, previous }) {
  * Thinking settings to try, fastest first. Newer models take thinkingLevel, older ones thinkingBudget;
  * if a model rejects one (HTTP 400 about thinking) we try the next, ending with the model default.
  */
-export const THINKING_OPTIONS = [{ thinkingLevel: 'low' }, { thinkingBudget: 0 }, null];
+export const THINKING_OPTIONS = [{ thinkingLevel: 'minimal' }, { thinkingLevel: 'low' }, { thinkingBudget: 0 }, null];
+
+/** Index of the first thinking option the model accepted; remembered so later calls skip the rejected ones. */
+let thinkingStart = 0;
+export function resetThinkingCache() { thinkingStart = 0; }
+
+export class GeminiTimeoutError extends Error {}
 
 /** Calls the Gemini REST API. Throws QuotaExhaustedError on 429. */
-export async function callGemini({ apiKey, model, userText, imageBase64, fetchImpl = fetch, timeoutMs = 50000 }) {
+export async function callGemini({ apiKey, model, userText, imageBase64, fetchImpl = fetch, timeoutMs = 55000 }) {
+  const started = Date.now();
   const parts = [{ text: userText }];
   if (imageBase64) parts.push({ inline_data: { mime_type: 'image/jpeg', data: imageBase64 } });
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const deadline = Date.now() + timeoutMs;
   let res;
-  for (let i = 0; i < THINKING_OPTIONS.length; i++) {
+  let used = null;
+  for (let i = thinkingStart; i < THINKING_OPTIONS.length; i++) {
     const thinking = THINKING_OPTIONS[i];
     const generationConfig = { temperature: 0.2, responseMimeType: 'application/json', responseSchema: RESPONSE_SCHEMA };
     if (thinking) generationConfig.thinkingConfig = thinking;
@@ -167,13 +185,17 @@ export async function callGemini({ apiKey, model, userText, imageBase64, fetchIm
         body: JSON.stringify(body),
         signal: ctrl.signal,
       });
+    } catch (e) {
+      if (e?.name === 'AbortError') throw new GeminiTimeoutError(`Gemini timed out after ${Date.now() - started} ms`);
+      throw e;
     } finally {
       clearTimeout(timer);
     }
     if (res.status === 400 && i < THINKING_OPTIONS.length - 1) {
       const detail = await res.clone().text();
-      if (/thinking/i.test(detail)) continue; // this model doesn't accept that setting: try the next one
+      if (/thinking/i.test(detail)) { thinkingStart = i + 1; continue; } // not accepted by this model: try the next
     }
+    used = thinking;
     break;
   }
   if (res.status === 402) {
@@ -189,5 +211,6 @@ export async function callGemini({ apiKey, model, userText, imageBase64, fetchIm
   const json = await res.json();
   const text = json?.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
   if (!text) throw new Error('Gemini returned no content');
+  console.log('gemini_ok', `${Date.now() - started}ms`, JSON.stringify(used), imageBase64 ? 'photo' : 'text');
   return JSON.parse(text);
 }

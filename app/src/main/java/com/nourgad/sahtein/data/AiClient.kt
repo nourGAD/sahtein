@@ -114,9 +114,11 @@ class AiClient(private val context: Context) {
                     val q = json.optJSONObject("quota")
                     AiResult.Resting(AiQuota(q?.optInt("used") ?: 0, q?.optInt("limit") ?: 8, false))
                 }
-                code == 429 || code == 503 -> AiResult.Busy
+                code == 429 || code in 500..599 -> AiResult.Busy
                 else -> AiResult.Offline
             }
+        } catch (_: java.net.SocketTimeoutException) {
+            AiResult.Busy // the server answered too slowly: "try again", not "no internet"
         } catch (_: Exception) {
             AiResult.Offline
         }
@@ -127,7 +129,7 @@ class AiClient(private val context: Context) {
         try {
             conn.requestMethod = method
             conn.connectTimeout = 15_000
-            conn.readTimeout = 60_000
+            conn.readTimeout = 75_000
             conn.setRequestProperty("x-install-id", installId)
             conn.setRequestProperty("accept", "application/json")
             if (body != null) {

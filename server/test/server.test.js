@@ -150,5 +150,20 @@ test('gemini: asks for low thinking and falls back when the model rejects it', a
   };
   const out = await callGemini({ apiKey: 'k', model: 'm', userText: 'x', fetchImpl: fakeFetch });
   assert.deepEqual(out, ok);
-  assert.deepEqual(seen, [{ thinkingLevel: 'low' }, { thinkingBudget: 0 }]);
+  assert.deepEqual(seen, [{ thinkingLevel: 'minimal' }, { thinkingLevel: 'low' }, { thinkingBudget: 0 }]);
+  // Remembered: the next call goes straight to the setting that worked
+  seen.length = 0;
+  await callGemini({ apiKey: 'k', model: 'm', userText: 'x', fetchImpl: fakeFetch });
+  assert.deepEqual(seen, [{ thinkingBudget: 0 }]);
+  (await import('../src/gemini.js')).resetThinkingCache();
+});
+
+test('notes: fills a missing Arabic note from the items', async () => {
+  const { noteOr } = await import('../src/gemini.js');
+  const items = [{ name_en: 'Koshary', name_ar: 'كشري', grams: 450 }];
+  assert.equal(noteOr('', items, 'ar'), 'التقدير: كشري 450 جم.');
+  assert.equal(noteOr('Only English here', items, 'ar'), 'التقدير: كشري 450 جم.');
+  assert.equal(noteOr('طبق متوسط', items, 'ar'), 'طبق متوسط');
+  assert.equal(noteOr('', items, 'en'), 'Estimate: Koshary 450 g.');
+  assert.ok(noteOr('x '.repeat(200), items, 'en').length <= 221);
 });

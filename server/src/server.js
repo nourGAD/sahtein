@@ -2,7 +2,7 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { dayKey, nextReset, MemoryStore, FirestoreStore } from './quota.js';
-import { callGemini, postProcess, buildUserText, QuotaExhaustedError } from './gemini.js';
+import { callGemini, postProcess, buildUserText, QuotaExhaustedError, GeminiTimeoutError } from './gemini.js';
 import { handleGroups, MemoryGroups, FirestoreGroups } from './groups.js';
 
 export const config = {
@@ -145,6 +145,7 @@ export function createHandler(cfg, store, gemini = callGemini, groups = new Memo
           return send(res, 503, { error: 'busy', retry_after_s: 30 });
         }
         console.error('gemini_error', e.message);
+        if (e instanceof GeminiTimeoutError) return send(res, 503, { error: 'busy', retry_after_s: 10 });
         return send(res, 502, { error: 'ai_failed' });
       }
 
