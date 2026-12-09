@@ -135,11 +135,7 @@ fun AiTab(vm: AppVM, day: Long, slotId: Long, mealName: String, onLogNormally: (
     val photoUri = remember { FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", photoFile) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) analyzePhoto(photoUri) }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) analyzePhoto(uri) }
-    val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        if (res.resultCode == Activity.RESULT_OK) {
-            res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { text = it; analyzeText() }
-        }
-    }
+    val startVoice = rememberVoice { text = it; analyzeText() }.second
 
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
@@ -166,14 +162,7 @@ fun AiTab(vm: AppVM, day: Long, slotId: Long, mealName: String, onLogNormally: (
                         placeholder = { Text(tr(S.describeMeal)) },
                         supportingText = { Text(tr(S.photoNote), style = MaterialTheme.typography.bodySmall) },
                         trailingIcon = {
-                            IconButton(onClick = {
-                                val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (lang.arabic) "ar-EG" else "en-US")
-                                try { speech.launch(i) } catch (_: ActivityNotFoundException) {
-                                    Toast.makeText(ctx, lang.t(S.voiceUnavailable), Toast.LENGTH_LONG).show()
-                                }
-                            }) { Icon(Icons.Default.Mic, tr(S.speak)) }
+                            IconButton(onClick = { startVoice() }) { Icon(Icons.Default.Mic, tr(S.speak)) }
                         },
                     )
                 }

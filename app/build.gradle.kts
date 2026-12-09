@@ -32,8 +32,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // Can be overridden from the release workflow: -PVERSION_CODE=3 -PVERSION_NAME=0.3.0
-        versionCode = (project.findProperty("VERSION_CODE") as String?)?.toIntOrNull() ?: 8
-        versionName = (project.findProperty("VERSION_NAME") as String?) ?: "0.5.0"
+        versionCode = (project.findProperty("VERSION_CODE") as String?)?.toIntOrNull() ?: 9
+        versionName = (project.findProperty("VERSION_NAME") as String?) ?: "0.5.1"
         buildConfigField("String", "AI_BASE_URL", "\"$aiBaseUrl\"")
     }
 
@@ -101,6 +101,7 @@ dependencies {
     // The code scanner pulls an old Fragment library; activity-result APIs need Fragment 1.3+.
     implementation("androidx.fragment:fragment-ktx:1.8.8")
     implementation("com.google.android.play:review-ktx:2.0.2")
+    implementation("androidx.documentfile:documentfile:1.1.0")
 
     if (hasFirebase) {
         implementation(platform("com.google.firebase:firebase-bom:34.0.0"))

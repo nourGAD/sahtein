@@ -425,6 +425,38 @@ object S {
     val aiWaitShort = Tx("Usually takes 5–20 seconds", "عادةً بياخد من ٥ لـ ٢٠ ثانية")
     val aiWaitLong = Tx("Still working on it, almost there…", "لسه شغال عليها، قربنا…")
 
+    // v0.5: voice, backup, reports
+    val listening = Tx("Listening… say your meal", "بسمعك… قول أكلت إيه", "بسمعك… قولي أكلتي إيه")
+    val voiceHint = Tx("e.g. two eggs, a loaf of baladi bread and tea with one sugar", "مثلاً: بيضتين ورغيف عيش بلدي وشاي بمعلقة سكر")
+    val voiceDone = Tx("Done", "خلصت", "خلصت")
+    val voiceNothing = Tx("I didn't catch anything. Speak a bit closer to the phone and try again.",
+        "ماسمعتش حاجة. قرّب الموبايل شوية وجرّب تاني.", "ماسمعتش حاجة. قرّبي الموبايل شوية وجرّبي تاني.")
+    val voiceNetwork = Tx("Voice needs internet (or the offline Arabic voice pack). Check your connection and try again.",
+        "الصوت محتاج نت (أو حزمة العربي اللي من غير نت). اتأكد من النت وجرّب تاني.", "الصوت محتاج نت (أو حزمة العربي اللي من غير نت). اتأكدي من النت وجرّبي تاني.")
+    val voicePermission = Tx("Allow microphone access for Sahtein from the phone settings.",
+        "اسمح لصحتين يستخدم المايك من إعدادات الموبايل.", "اسمحي لصحتين يستخدم المايك من إعدادات الموبايل.")
+    val autoBackup = Tx("Automatic daily backup", "نسخة احتياطية تلقائية كل يوم")
+    val autoBackupHint = Tx("Pick a folder once (Google Drive is best). Sahtein saves your data there every day, so nothing is lost if you reinstall or change phones.",
+        "اختار فولدر مرة واحدة (الأحسن Google Drive). صحتين هيحفظ بياناتك فيه كل يوم، فمش هتضيع لو مسحت التطبيق أو غيرت الموبايل.",
+        "اختاري فولدر مرة واحدة (الأحسن Google Drive). صحتين هيحفظ بياناتك فيه كل يوم، فمش هتضيع لو مسحتي التطبيق أو غيرتي الموبايل.")
+    val autoBackupAndroid = Tx("Your phone's Google backup also keeps a copy automatically.", "وكمان نسخة جوجل الاحتياطية بتاعة الموبايل بتحفظ نسخة لوحدها.")
+    val chooseFolder = Tx("Choose folder", "اختار فولدر", "اختاري فولدر")
+    val lastBackup = Tx("Last backup", "آخر نسخة")
+    val backupNow = Tx("Back up now", "احفظ دلوقتي", "احفظي دلوقتي")
+    val change = Tx("Change", "غيّر", "غيّري")
+    val turnOff = Tx("Turn off", "إيقاف")
+    val haveBackup = Tx("Already used Sahtein?", "استخدمت صحتين قبل كده؟", "استخدمتي صحتين قبل كده؟")
+    val haveBackupSub = Tx("Restore your meals, weight and settings from your backup.", "رجّع وجباتك ووزنك وإعداداتك من النسخة الاحتياطية.", "رجّعي وجباتك ووزنك وإعداداتك من النسخة الاحتياطية.")
+    val fromFolder = Tx("From backup folder", "من فولدر النسخة")
+    val fromFile = Tx("From a file", "من ملف")
+    val shareReport = Tx("Share a report", "شارك تقرير", "شاركي تقرير")
+    val shareMyDay = Tx("Share / print my day", "شارك أو اطبع يومك", "شاركي أو اطبعي يومك")
+    val shareAsText = Tx("Send as message (WhatsApp…)", "ابعته رسالة (واتساب…)", "ابعتيه رسالة (واتساب…)")
+    val shareAsPdf = Tx("Send as PDF file", "ابعته ملف PDF", "ابعتيه ملف PDF")
+    val printReport = Tx("Print", "اطبع", "اطبعي")
+    val copyReport = Tx("Copy text", "انسخ الكلام", "انسخي الكلام")
+    val eaten = Tx("Eaten", "أكلت", "أكلتي")
+
     // v0.5: sharing, group feed, admin
     val privacySharing = Tx("Privacy & sharing", "الخصوصية والمشاركة")
     val shareCoach = Tx("Share with the Sahtein coach", "شارك مع كوتش صحتين", "شاركي مع كوتش صحتين")

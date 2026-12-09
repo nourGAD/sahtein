@@ -25,6 +25,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -143,6 +145,13 @@ fun TodayScreen(
         }
         if (settings.fastingOn || vm.fastStartedAt.value > 0) item { FastingCard(vm, onOpen = { onOpen("fasting") }) }
         if (vm.showRateCard(loggedDays.size)) item { RateCard(vm) }
+        item {
+            var shareOpen by remember { mutableStateOf(false) }
+            androidx.compose.material3.OutlinedButton(onClick = { shareOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("📤 ${tr(S.shareMyDay)}")
+            }
+            if (shareOpen) ShareReportDialog(vm, profile, java.time.LocalDate.ofEpochDay(today), ReportKind.DAY) { shareOpen = false }
+        }
         if (suggestion != null) item {
             SuggestionCard(suggestion, onTurnOn = {
                 when (suggestion) {

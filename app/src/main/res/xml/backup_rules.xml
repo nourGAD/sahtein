@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android Auto Backup (Android 11 and older): meals, settings and the install id, so a reinstall restores everything. -->
+<full-backup-content>
+    <include domain="database" path="." />
+    <include domain="sharedpref" path="." />
+    <!-- Progress photos can be large; Android skips the whole backup above 25 MB. -->
+    <exclude domain="file" path="progress/" />
+</full-backup-content>

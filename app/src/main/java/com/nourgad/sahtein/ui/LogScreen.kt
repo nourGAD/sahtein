@@ -260,25 +260,12 @@ private fun VoiceTab(onAddAll: (List<Triple<Food, Double, String>>) -> Unit) {
         unmatched = r.unmatched
     }
 
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        if (res.resultCode == Activity.RESULT_OK) {
-            val spoken = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
-            if (spoken.isNotBlank()) { text = spoken; runParse(spoken) }
-        }
-    }
+    val startVoice = rememberVoice { spoken -> text = spoken; runParse(spoken) }.second
 
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                LargeFloatingActionButton(onClick = {
-                    val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (lang.arabic) "ar-EG" else "en-US")
-                        .putExtra(RecognizerIntent.EXTRA_PROMPT, lang.t(S.speak))
-                    try { launcher.launch(i) } catch (_: ActivityNotFoundException) {
-                        Toast.makeText(ctx, lang.t(S.voiceUnavailable), Toast.LENGTH_LONG).show()
-                    }
-                }) { Icon(Icons.Default.Mic, tr(S.speak), Modifier.size(36.dp)) }
+                LargeFloatingActionButton(onClick = { startVoice() }) { Icon(Icons.Default.Mic, tr(S.speak), Modifier.size(36.dp)) }
                 Spacer(Modifier.height(8.dp))
                 Text(tr(S.speak), style = MaterialTheme.typography.bodyMedium)
             }

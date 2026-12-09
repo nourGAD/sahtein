@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -288,6 +289,35 @@ private fun BackupCard(vm: AppVM) {
     val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
     ) { uri -> pendingRestore = uri }
+    val folderPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()
+    ) { uri -> if (uri != null) vm.setBackupFolder(uri) }
+    AppCard {
+        Text("☁️ ${tr(S.autoBackup)}", fontWeight = FontWeight.SemiBold)
+        val folder = vm.backupFolder.value
+        if (folder == null) {
+            Text(tr(S.autoBackupHint), style = MaterialTheme.typography.bodySmall)
+            Button(onClick = { folderPicker.launch(null) }, modifier = Modifier.padding(top = 6.dp)) { Text(tr(S.chooseFolder)) }
+        } else {
+            Text("📁 $folder", style = MaterialTheme.typography.bodyMedium)
+            val last = vm.lastBackup.value
+            Text(
+                "${tr(S.lastBackup)}: " + if (last > 0) java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
+                    .format(java.util.Date(last)) else "—",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                Button(onClick = { vm.backupNow { ok -> android.widget.Toast.makeText(ctx, if (ok) lang.t(S.backupDone) else "❌", android.widget.Toast.LENGTH_SHORT).show() } }) {
+                    Text(tr(S.backupNow))
+                }
+                OutlinedButton(onClick = { folderPicker.launch(null) }) { Text(tr(S.change)) }
+                TextButton(onClick = { vm.setBackupFolder(null) }) { Text(tr(S.turnOff)) }
+            }
+        }
+        Text(tr(S.autoBackupAndroid), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 6.dp))
+    }
+    Spacer(Modifier.height(12.dp))
     AppCard {
         Text(tr(S.backupHint), style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.width(1.dp))

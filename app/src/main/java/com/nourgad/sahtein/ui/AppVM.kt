@@ -271,6 +271,33 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         Alarms.cancelFollowUp(getApplication(), slotId)
     }
 
+    // ---------- automatic backup to a folder ----------
+    val backupFolder = mutableStateOf(com.nourgad.sahtein.data.AutoBackup.folderName(app))
+    val lastBackup = mutableStateOf(com.nourgad.sahtein.data.AutoBackup.lastAt(app))
+
+    fun setBackupFolder(uri: android.net.Uri?) = viewModelScope.launch {
+        runCatching { com.nourgad.sahtein.data.AutoBackup.setFolder(getApplication(), uri) }
+        backupFolder.value = com.nourgad.sahtein.data.AutoBackup.folderName(getApplication())
+        if (uri != null) backupNow {}
+        lastBackup.value = com.nourgad.sahtein.data.AutoBackup.lastAt(getApplication())
+    }
+
+    fun backupNow(done: (Boolean) -> Unit) = viewModelScope.launch {
+        val ok = com.nourgad.sahtein.data.AutoBackup.runIfDue(getApplication(), force = true)
+        lastBackup.value = com.nourgad.sahtein.data.AutoBackup.lastAt(getApplication())
+        done(ok)
+    }
+
+    /** Restore from the backup inside a folder (new install / new phone). */
+    fun restoreFromFolder(tree: android.net.Uri, done: (Boolean) -> Unit) {
+        val file = runCatching { com.nourgad.sahtein.data.AutoBackup.existing(getApplication(), tree) }.getOrNull()
+        if (file == null) { done(false); return }
+        importBackup(file) { ok ->
+            if (ok) setBackupFolder(tree)
+            done(ok)
+        }
+    }
+
     fun exportBackup(uri: android.net.Uri, done: (Boolean) -> Unit) = viewModelScope.launch {
         done(runCatching { com.nourgad.sahtein.data.Backup.export(getApplication(), uri) }.isSuccess)
     }
@@ -290,6 +317,9 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         // Opt-in sharing: send a summary a little after things change (and once at start).
         viewModelScope.launch {
             kotlinx.coroutines.delay(4_000)
+            if (com.nourgad.sahtein.data.AutoBackup.runIfDue(getApplication())) {
+                lastBackup.value = com.nourgad.sahtein.data.AutoBackup.lastAt(getApplication())
+            }
             refreshMe()
             allLogs.collect { scheduleSync() }
         }

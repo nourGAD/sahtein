@@ -108,6 +108,8 @@ fun OnboardingScreen(vm: AppVM, onRequestNotifications: () -> Unit) {
                         Text("🍽️", style = MaterialTheme.typography.displayMedium)
                         Text(tr(S.welcome), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         Text(tr(S.welcomeSub), style = MaterialTheme.typography.bodyLarge)
+                        Spacer(Modifier.height(8.dp))
+                        RestoreButtons(vm)
                         Spacer(Modifier.height(12.dp))
                         Text(tr(S.sex), style = MaterialTheme.typography.titleMedium)
                         Segmented(listOf(false to tr(S.male), true to tr(S.female)), female, {
@@ -216,4 +218,30 @@ fun PlanSummary(
     if (plan.paceCapped) Text(tr(S.paceCapped), color = Amber)
     Text(lang.t(S.floorNote) + " (${plan.floorKcal} ${tr(S.kcal)})", style = MaterialTheme.typography.bodySmall)
     Text(tr(S.disclaimer), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** New phone or reinstall: bring the old data back before setting up again. */
+@Composable
+private fun RestoreButtons(vm: AppVM) {
+    val ctx = LocalContext.current
+    val lang = LocalLang.current
+    val done: (Boolean) -> Unit = { ok ->
+        android.widget.Toast.makeText(ctx, if (ok) lang.t(S.restoreDone) else lang.t(S.restoreFail), android.widget.Toast.LENGTH_LONG).show()
+    }
+    val folder = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()
+    ) { uri -> if (uri != null) vm.restoreFromFolder(uri, done) }
+    val file = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) vm.importBackup(uri, done) }
+    AppCard {
+        Text("♻️ ${tr(S.haveBackup)}", fontWeight = FontWeight.SemiBold)
+        Text(tr(S.haveBackupSub), style = MaterialTheme.typography.bodySmall)
+        androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+            androidx.compose.material3.OutlinedButton(onClick = { folder.launch(null) }) { Text(tr(S.fromFolder)) }
+            androidx.compose.material3.OutlinedButton(onClick = { file.launch(arrayOf("application/json", "application/octet-stream", "*/*")) }) {
+                Text(tr(S.fromFile))
+            }
+        }
+    }
 }

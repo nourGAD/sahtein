@@ -54,6 +54,7 @@ fun HistoryScreen(vm: AppVM, profile: Profile, padding: PaddingValues, onDay: (L
     val sessions by vm.sessions.collectAsStateWithLifecycle()
     val plan = remember(profile) { profile.plan() }
     var monthOffset by rememberSaveable { mutableStateOf(0L) }
+    var shareOpen by remember { mutableStateOf(false) }
     val month = YearMonth.now().plusMonths(monthOffset)
     val lang = LocalLang.current
     val stats = remember(logs, slots, sessions, profile) {
@@ -84,8 +85,12 @@ fun HistoryScreen(vm: AppVM, profile: Profile, padding: PaddingValues, onDay: (L
                 Text("📊 ${tr(S.weeklyReport)}")
             }
             androidx.compose.material3.OutlinedButton(
+                onClick = { shareOpen = true }, modifier = Modifier.fillMaxWidth(),
+            ) { Text("📤 ${tr(S.shareReport)}") }
+            androidx.compose.material3.TextButton(
                 onClick = { pdfLauncher.launch("sahtein-${month}.pdf") }, modifier = Modifier.fillMaxWidth(),
-            ) { Text("📄 ${tr(S.monthlyReport)} · ${month.format(DateTimeFormatter.ofPattern("MMMM"))}") }
+            ) { Text("💾 ${tr(S.monthlyReport)} PDF · ${month.format(DateTimeFormatter.ofPattern("MMMM"))}") }
+            if (shareOpen) ShareReportDialog(vm, profile, if (monthOffset == 0L) today else month.atEndOfMonth(), ReportKind.MONTH) { shareOpen = false }
         }
         item {
             AppCard {
