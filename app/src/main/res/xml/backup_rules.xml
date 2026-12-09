@@ -3,6 +3,5 @@
 <full-backup-content>
     <include domain="database" path="." />
     <include domain="sharedpref" path="." />
-    <!-- Progress photos can be large; Android skips the whole backup above 25 MB. -->
-    <exclude domain="file" path="progress/" />
+    <!-- Progress photos are not included: they can be large and Android skips the whole backup above 25 MB. -->
 </full-backup-content>
