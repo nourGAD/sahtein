@@ -1,5 +1,6 @@
 // Friends' weekly challenge groups. Only nicknames, weekly points and streaks are stored.
 import crypto from 'node:crypto';
+import { profileView, feedFor } from './users.js';
 
 export const MAX_MEMBERS = 20;
 export const MAX_POINTS = 400; // 7 days × 50, with some room
@@ -17,13 +18,14 @@ export function newCode() {
 }
 
 /** Public view of a group for one member. */
-export function view(code, g, me, week) {
+export function view(code, g, me, week, profiles = new Map()) {
   const scores = (g.scores && g.scores[week]) || {};
   const members = Object.entries(g.members || {}).map(([k, m]) => ({
     name: m.name,
     points: scores[k]?.p || 0,
     streak: scores[k]?.s || 0,
     me: k === me,
+    ...profileView(profiles.get(k)),
   })).sort((a, b) => b.points - a.points);
   return { code, title: g.title || '', members };
 }
@@ -128,7 +130,7 @@ export class FirestoreGroups {
 }
 
 /** Handles /v1/groups*. Returns true when the request was handled. */
-export async function handleGroups(req, res, url, installId, groups, readJson, send) {
+export async function handleGroups(req, res, url, installId, groups, readJson, send, users = null) {
   if (!url.pathname.startsWith('/v1/groups')) return false;
   const me = memberKey(installId);
   const path = url.pathname;
@@ -139,7 +141,16 @@ export async function handleGroups(req, res, url, installId, groups, readJson, s
     if (!CODE.test(code) || !validWeek(week)) { send(res, 400, { error: 'bad_request' }); return true; }
     const g = await groups.get(code);
     if (!g || !g.members[me]) { send(res, 404, { error: 'not_found' }); return true; }
-    send(res, 200, view(code, g, me, week));
+    const profiles = users ? await users.getMany(Object.keys(g.members)) : new Map();
+    send(res, 200, view(code, g, me, week, profiles));
+    return true;
+  }
+  if (req.method === 'GET' && /^\/v1\/groups\/[A-Za-z0-9]+\/feed$/.test(path)) {
+    const code = cleanCode(path.split('/')[3]);
+    const g = CODE.test(code) ? await groups.get(code) : null;
+    if (!g || !g.members[me]) { send(res, 404, { error: 'not_found' }); return true; }
+    const profiles = users ? await users.getMany(Object.keys(g.members)) : new Map();
+    send(res, 200, { feed: feedFor(g.members, profiles, me) });
     return true;
   }
   if (req.method !== 'POST') { send(res, 404, { error: 'not_found' }); return true; }

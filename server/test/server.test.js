@@ -203,3 +203,64 @@ test('uses the fallback model when the main one is out of daily quota', async ()
     srv.closeAllConnections(); srv.close();
   }
 });
+
+test('users: sharing, admin claim, AI bonus, messages, announcements, group profiles and feed', async () => {
+  const ID3 = '323e4567-e89b-12d3-a456-426614174000';
+  const { srv, call } = await serve(fakeModel, new MemoryStore(), { ...cfg, adminCode: 'secret-admin-1', userLimit: 2 });
+  try {
+    const day = { d: '2026-12-09', kcal: 1800, target: 2000, protein: 90, proteinTarget: 120, water: 2000, onTarget: true, weight: 82.4,
+      workouts: [{ n: 'Push', sets: 12 }], meals: [{ slot: 'غدا', kcal: 700, items: [{ n: 'كشري|Koshary', k: 675 }] }] };
+    // User 2 shares meals with groups only (no weight), user 1 shares with the coach.
+    assert.equal((await call('/v1/me/sync', { name: 'Sara', level: 3, streak: 5, shareAdmin: false, shareMeals: true, days: [day] }, ID2)).status, 200);
+    const me1 = await call('/v1/me/sync', { name: 'Ali', level: 2, streak: 1, shareAdmin: true, shareMeals: false, days: [day] });
+    assert.match(me1.json.code, /^[0-9A-F]{8}$/);
+
+    // Not an admin yet
+    assert.equal((await call('/v1/admin/stats')).status, 403);
+    assert.equal((await call('/v1/admin/claim', { code: 'wrong' }, ID3)).status, 403);
+    assert.equal((await call('/v1/admin/claim', { code: 'secret-admin-1' }, ID3)).status, 200);
+
+    const stats = await call('/v1/admin/stats', null, ID3);
+    assert.equal(stats.status, 200);
+    assert.equal(stats.json.sharing, 1);
+    assert.equal(stats.json.topFoods[0].name, 'كشري');
+
+    const list = await call('/v1/admin/users?q=sara', null, ID3);
+    assert.equal(list.json.users.length, 1);
+    const saraCode = list.json.users[0].code;
+    // Sara didn't share with the coach: no days visible to the admin
+    assert.deepEqual((await call(`/v1/admin/users/${saraCode}`, null, ID3)).json.days, []);
+    // Ali did, with weight
+    const ali = await call(`/v1/admin/users/${me1.json.code}`, null, ID3);
+    assert.equal(ali.json.days[0].weight, 82.4);
+
+    // Raise Sara's AI limit and send her a message
+    await call(`/v1/admin/users/${saraCode}`, { aiBonus: 5, message: 'برافو يا سارة 👏' }, ID3);
+    const meSara = await call('/v1/me', null, ID2);
+    assert.equal(meSara.json.aiLimit, 7);
+    assert.equal(meSara.json.messages[0].text, 'برافو يا سارة 👏');
+    const q = await call('/v1/quota', null, ID2);
+    assert.equal(q.json.limit, 7);
+    await call('/v1/me/read', { ids: [meSara.json.messages[0].id] }, ID2);
+    assert.equal((await call('/v1/me', null, ID2)).json.messages.length, 0);
+
+    // Announcement
+    await call('/v1/admin/announce', { ar: 'تحدي رمضان بدأ!', en: '' }, ID3);
+    assert.equal((await call('/v1/me')).json.announcement.ar, 'تحدي رمضان بدأ!');
+
+    // Group: profiles + feed shows only Sara's meals (she shares with groups)
+    const g = await call('/v1/groups', { name: 'Ali', title: 'Crew' });
+    await call('/v1/groups/join', { code: g.json.code, name: 'Sara' }, ID2);
+    const view = await call(`/v1/groups/${g.json.code}?week=2026-12-05`);
+    const sara = view.json.members.find((m) => m.name === 'Sara');
+    assert.equal(sara.level, 3);
+    assert.equal(sara.sharesMeals, true);
+    const feed = await call(`/v1/groups/${g.json.code}/feed`);
+    assert.equal(feed.status, 200);
+    assert.equal(feed.json.feed.length, 1);
+    assert.equal(feed.json.feed[0].name, 'Sara');
+    assert.equal(feed.json.feed[0].items[0].n, 'كشري|Koshary');
+  } finally {
+    srv.closeAllConnections(); srv.close();
+  }
+});

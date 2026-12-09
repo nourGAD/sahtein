@@ -48,6 +48,8 @@ export class MemoryStore {
     const d = this.days.get(day) ?? { count: 0 }; d.exhausted = true; this.days.set(day, d);
   }
 
+  async dayCount(day) { return this.days.get(day)?.count ?? 0; }
+
   async status(day, user, globalLimit) {
     const d = this.days.get(day) ?? { count: 0, exhausted: false };
     const u = this.users.get(`${day}_${user}`) ?? { count: 0 };
@@ -95,6 +97,11 @@ export class FirestoreStore {
 
   async markExhausted(day) {
     await this.db.collection('ai_days').doc(day).set({ exhausted: true }, { merge: true });
+  }
+
+  async dayCount(day) {
+    const s = await this.db.collection('ai_days').doc(day).get();
+    return s.exists ? s.data().count || 0 : 0;
   }
 
   async status(day, user, globalLimit) {

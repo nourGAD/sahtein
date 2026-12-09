@@ -181,8 +181,19 @@ fun SettingsScreen(vm: AppVM, profile: Profile, padding: PaddingValues, onOpen: 
         item { ExtrasSettings(vm, onOpen) }
         item { SectionTitle(tr(S.backup)) }
         item { BackupCard(vm) }
+        item { SectionTitle(tr(S.privacySharing)) }
+        item { SharingCard(vm) }
+        if (vm.me.value?.admin == true) item {
+            androidx.compose.material3.Button(onClick = { onOpen("admin") }, modifier = Modifier.fillMaxWidth()) {
+                Text("🛡️ ${tr(S.adminPanel)}")
+            }
+        }
         item { SectionTitle(tr(S.contactUs)) }
-        item { ContactCard() }
+        item {
+            var claim by remember { mutableStateOf(false) }
+            ContactCard(onSecret = { claim = true })
+            if (claim) AdminClaimDialog(vm) { claim = false }
+        }
         item {
             Text(tr(S.disclaimer), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick = { confirmWipe = true }) {

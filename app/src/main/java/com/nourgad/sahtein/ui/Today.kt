@@ -135,6 +135,8 @@ fun TodayScreen(
                 QuickAction("🔍", tr(S.find), Modifier.weight(1f)) { onQuick(1) }
             }
         }
+        item { AnnouncementCard(vm) }
+        item { CoachMessagesCard(vm) }
         val loggedDays = stats.filter { it.slotsLogged > 0 }.map { it.day }.toSet()
         if (settings.motivationOn) item {
             MotivationCard(profile, loggedDays, stats.firstOrNull { it.day == today - 1 }?.onTarget == true, today)

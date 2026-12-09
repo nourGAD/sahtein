@@ -189,6 +189,14 @@ object Prefs {
     fun lastReviewAsk(c: Context): Long = sp(c).getLong("lastReviewAsk", 0)
     fun setLastReviewAsk(c: Context, day: Long) = sp(c).edit().putLong("lastReviewAsk", day).apply()
 
+    // ---------------- sharing (opt-in) ----------------
+    fun shareAdmin(c: Context): Boolean = sp(c).getBoolean("shareAdmin", false)
+    fun shareMeals(c: Context): Boolean = sp(c).getBoolean("shareMeals", false)
+    fun setSharing(c: Context, admin: Boolean, meals: Boolean) =
+        sp(c).edit().putBoolean("shareAdmin", admin).putBoolean("shareMeals", meals).apply()
+    fun seenAnnouncement(c: Context): String = sp(c).getString("seenAnnouncement", "") ?: ""
+    fun setSeenAnnouncement(c: Context, id: String) = sp(c).edit().putString("seenAnnouncement", id).apply()
+
     // ---------------- friends' challenge groups ----------------
     fun nickname(c: Context): String = sp(c).getString("nickname", "") ?: ""
     fun setNickname(c: Context, name: String) = sp(c).edit().putString("nickname", name.trim().take(20)).apply()

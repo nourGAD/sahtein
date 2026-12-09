@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -351,7 +352,7 @@ fun FriendsScreen(vm: AppVM, padding: PaddingValues) {
         }
         codes.forEach { c ->
             item(key = c) {
-                GroupCard(c, groups[c], onShare = {
+                GroupCard(vm, c, groups[c], onShare = {
                     val text = lang.pick(
                         "Join my Sahtein challenge 🏁 Code: $c\nGet the app: $PLAY_URL",
                         "تعالى نتحدى بعض على صحتين 🏁 الكود: $c\nحمّل التطبيق: $PLAY_URL",
@@ -394,8 +395,9 @@ fun FriendsScreen(vm: AppVM, padding: PaddingValues) {
 }
 
 @Composable
-private fun GroupCard(code: String, g: FriendGroup?, onShare: () -> Unit, onLeave: () -> Unit) {
+private fun GroupCard(vm: AppVM, code: String, g: FriendGroup?, onShare: () -> Unit, onLeave: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
+    var member by remember { mutableStateOf<com.nourgad.sahtein.data.FriendMember?>(null) }
     AppCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -409,16 +411,19 @@ private fun GroupCard(code: String, g: FriendGroup?, onShare: () -> Unit, onLeav
         } else {
             g.members.forEachIndexed { i, m ->
                 val medal = when (i) { 0 -> "🥇"; 1 -> "🥈"; 2 -> "🥉"; else -> "${i + 1}." }
-                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("$medal  ${m.name}${if (m.me) " (${tr(S.you)})" else ""}", Modifier.weight(1f),
+                Row(Modifier.fillMaxWidth().clickable { member = m; vm.loadFeed(code) }.padding(vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("$medal  ${m.name}${if (m.me) " (${tr(S.you)})" else ""}  ·  ${tr(S.levelShort)}${m.level}", Modifier.weight(1f),
                         fontWeight = if (m.me) FontWeight.Bold else FontWeight.Normal)
                     if (m.streak > 0) Text("🔥${m.streak}  ", style = MaterialTheme.typography.labelSmall)
                     Text("${m.points}", fontWeight = FontWeight.SemiBold)
                 }
             }
         }
+        GroupFeedSection(vm, code)
         TextButton(onClick = { confirm = true }) { Text(tr(S.leave), color = Red) }
     }
+    member?.let { m -> MemberDialog(m, vm.feeds.value[code].orEmpty()) { member = null } }
     if (confirm) androidx.compose.material3.AlertDialog(
         onDismissRequest = { confirm = false },
         title = { Text(tr(S.leave)) },
@@ -445,9 +450,10 @@ fun RateCard(vm: AppVM) {
 }
 
 @Composable
-fun ContactCard() {
+fun ContactCard(onSecret: () -> Unit = {}) {
     val ctx = LocalContext.current
     val lang = LocalLang.current
+    var taps by remember { mutableStateOf(0) }
     AppCard {
         ContactRow("💬", tr(S.contactWhatsapp)) {
             openUrl(ctx, WHATSAPP_URL + "?text=" + Uri.encode(lang.pick("Hi, about Sahtein app: ", "أهلاً، بخصوص تطبيق صحتين: ")))
@@ -460,7 +466,7 @@ fun ContactCard() {
             try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName } catch (_: Exception) { "" }
         }
         Text("${tr(S.appName)} $version", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 6.dp))
+            modifier = Modifier.padding(top = 6.dp).clickable { taps++; if (taps >= 7) { taps = 0; onSecret() } })
     }
 }
 

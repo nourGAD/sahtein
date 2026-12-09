@@ -158,6 +158,7 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         friendsBusy.value = true
         val (pts, streak) = myPoints()
         friends.pushScore(codes, weekKey(), pts, streak, nickname.value)
+        syncNow()
         val out = mutableMapOf<String, com.nourgad.sahtein.data.FriendGroup>()
         var offline = false
         for (c in codes) {
@@ -286,6 +287,146 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     init {
         // Keep the home-screen widget in sync with what's logged.
         viewModelScope.launch { allLogs.collect { TodayWidget.refresh(getApplication()) } }
+        // Opt-in sharing: send a summary a little after things change (and once at start).
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(4_000)
+            refreshMe()
+            allLogs.collect { scheduleSync() }
+        }
+    }
+
+    // ---------- v0.5: sharing, group feed, coach messages, admin ----------
+    val social = com.nourgad.sahtein.data.SocialClient(app)
+    val shareAdmin = mutableStateOf(Prefs.shareAdmin(app))
+    val shareMeals = mutableStateOf(Prefs.shareMeals(app))
+    val me = mutableStateOf<com.nourgad.sahtein.data.MeInfo?>(null)
+    val seenAnnouncement = mutableStateOf(Prefs.seenAnnouncement(app))
+    private var syncJob: kotlinx.coroutines.Job? = null
+
+    fun refreshMe() = viewModelScope.launch {
+        social.me()?.let { info ->
+            me.value = info
+            aiQuota.value = aiQuota.value?.copy(limit = info.aiLimit)
+        }
+    }
+
+    fun setSharing(admin: Boolean, meals: Boolean) {
+        Prefs.setSharing(getApplication(), admin, meals)
+        shareAdmin.value = admin
+        shareMeals.value = meals
+        viewModelScope.launch {
+            if (!admin && !meals) social.deleteShared()
+            syncNow()
+        }
+    }
+
+    private fun scheduleSync() {
+        syncJob?.cancel()
+        syncJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(15_000)
+            syncNow()
+        }
+    }
+
+    /** Sends the last 7 days. Food and weight only when the user turned sharing on. */
+    suspend fun syncNow() {
+        val p = profile.value.profile ?: return
+        val sharing = shareAdmin.value || shareMeals.value
+        if (!sharing && groupCodes.value.isEmpty() && me.value?.admin != true) return
+        val plan = p.plan()
+        val today = today()
+        val slotById = slots.value.associateBy { it.id }
+        val days = org.json.JSONArray()
+        for (d in (today - 6)..today) {
+            val logs = allLogs.value.filter { it.epochDay == d }
+            val kcal = logs.sumOf { it.kcal }
+            val daySessions = sessions.value.filter { it.epochDay == d }
+            val o = org.json.JSONObject()
+                .put("d", java.time.LocalDate.ofEpochDay(d).toString())
+                .put("kcal", kcal.toInt()).put("target", plan.targetKcal)
+                .put("protein", logs.sumOf { it.protein }.toInt()).put("proteinTarget", plan.proteinG)
+                .put("water", water.value.filter { it.epochDay == d }.sumOf { it.ml })
+                .put("onTarget", logs.isNotEmpty() && kcal in plan.targetKcal * 0.9..plan.targetKcal * 1.1)
+                .put("workouts", org.json.JSONArray(daySessions.map { ss ->
+                    org.json.JSONObject().put("n", ss.title).put("sets", sets.value.count { it.sessionId == ss.id })
+                }))
+            if (sharing) {
+                o.put("meals", org.json.JSONArray(logs.groupBy { it.slotId }.map { (sid, items) ->
+                    org.json.JSONObject().put("slot", slotById[sid]?.name ?: "")
+                        .put("kcal", items.sumOf { it.kcal }.toInt())
+                        .put("items", org.json.JSONArray(items.map { org.json.JSONObject().put("n", it.name).put("k", it.kcal.toInt()) }))
+                }))
+            }
+            if (shareAdmin.value) weights.value.firstOrNull { it.epochDay == d }?.let { o.put("weight", it.kg) }
+            days.put(o)
+        }
+        val xp = ChallengeCalc.totalXp(allLogs.value, slots.value, p, sessions.value, water.value, settings.value)
+        val st = com.nourgad.sahtein.data.Stats.allDays(allLogs.value, slots.value, plan, p, sessions.value)
+        val body = org.json.JSONObject()
+            .put("name", nickname.value.ifBlank { "🙂" })
+            .put("level", com.nourgad.sahtein.data.Stats.level(xp)).put("xp", xp)
+            .put("streak", com.nourgad.sahtein.data.Stats.streak(st.filter { it.slotsLogged > 0 }.map { it.day }.toSet(), today))
+            .put("shareAdmin", shareAdmin.value).put("shareMeals", shareMeals.value)
+            .put("days", days)
+        social.sync(body)
+    }
+
+    fun dismissAnnouncement(id: String) {
+        Prefs.setSeenAnnouncement(getApplication(), id)
+        seenAnnouncement.value = id
+    }
+
+    fun readMessages() = viewModelScope.launch {
+        val ids = me.value?.messages?.map { it.id }.orEmpty()
+        if (ids.isEmpty()) return@launch
+        social.markRead(ids)
+        me.value = me.value?.copy(messages = emptyList())
+    }
+
+    // Group feed
+    val feeds = mutableStateOf<Map<String, List<com.nourgad.sahtein.data.FeedMeal>>>(emptyMap())
+    fun loadFeed(code: String) = viewModelScope.launch {
+        syncNow()
+        social.feed(code)?.let { feeds.value = feeds.value + (code to it) }
+    }
+
+    // Admin
+    val adminStats = mutableStateOf<com.nourgad.sahtein.data.AdminStats?>(null)
+    val adminUsers = mutableStateOf<List<com.nourgad.sahtein.data.AdminUser>>(emptyList())
+    val adminUser = mutableStateOf<com.nourgad.sahtein.data.AdminUserDetail?>(null)
+    val adminBusy = mutableStateOf(false)
+
+    fun claimAdmin(code: String, onResult: (Boolean) -> Unit) = viewModelScope.launch {
+        val ok = social.claimAdmin(code.trim())
+        if (ok) { refreshMe().join(); syncNow() }
+        onResult(ok)
+    }
+
+    fun loadAdmin(q: String = "") = viewModelScope.launch {
+        adminBusy.value = true
+        social.stats()?.let { adminStats.value = it }
+        social.users(q)?.let { adminUsers.value = it }
+        adminBusy.value = false
+    }
+
+    fun searchUsers(q: String) = viewModelScope.launch { social.users(q)?.let { adminUsers.value = it } }
+
+    fun loadAdminUser(code: String) = viewModelScope.launch {
+        adminUser.value = null
+        adminUser.value = social.user(code)
+    }
+
+    fun updateAdminUser(code: String, aiBonus: Int? = null, admin: Boolean? = null, message: String? = null, onDone: (Boolean) -> Unit = {}) =
+        viewModelScope.launch {
+            val ok = social.updateUser(code, aiBonus, admin, message)
+            if (ok) adminUser.value = social.user(code)
+            onDone(ok)
+        }
+
+    fun announce(ar: String, en: String, onDone: (Boolean) -> Unit) = viewModelScope.launch {
+        val ok = social.announce(ar, en)
+        if (ok) refreshMe()
+        onDone(ok)
     }
 
     fun refreshQuota() = viewModelScope.launch { ai.quota()?.let { aiQuota.value = it } }

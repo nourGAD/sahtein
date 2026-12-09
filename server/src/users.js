@@ -1,0 +1,246 @@
+// Users who opted into sharing, admins, per-user AI bonus, coach messages and announcements.
+// Nothing here is stored unless the app syncs it, and food/weight data only when the user turned sharing on.
+import crypto from 'node:crypto';
+import { cleanName } from './groups.js';
+
+export const userCode = (key) => crypto.createHash('sha256').update(`code:${key}`).digest('hex').slice(0, 8).toUpperCase();
+const CODE = /^[0-9A-F]{8}$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const str = (s, n) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n);
+const num = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(v) || 0)));
+const expire = () => new Date(Date.now() + 180 * 86400e3);
+
+/** Keeps only safe, bounded fields of one day summary. */
+export function cleanDay(d, withMeals, withWeight) {
+  if (!d || !DAY.test(String(d.d))) return null;
+  const out = {
+    d: String(d.d),
+    kcal: num(d.kcal, 0, 20000), target: num(d.target, 0, 10000),
+    protein: num(d.protein, 0, 1000), proteinTarget: num(d.proteinTarget, 0, 1000),
+    water: num(d.water, 0, 20000), onTarget: !!d.onTarget,
+    workouts: (Array.isArray(d.workouts) ? d.workouts : []).slice(0, 6).map((w) => ({ n: str(w.n, 40), sets: num(w.sets, 0, 200) })),
+  };
+  if (withMeals) {
+    out.meals = (Array.isArray(d.meals) ? d.meals : []).slice(0, 8).map((m) => ({
+      slot: str(m.slot, 30), kcal: num(m.kcal, 0, 10000),
+      items: (Array.isArray(m.items) ? m.items : []).slice(0, 12).map((i) => ({ n: str(i.n, 50), k: num(i.k, 0, 5000) })),
+    }));
+  }
+  if (withWeight && Number(d.weight) > 0) out.weight = Math.round(Number(d.weight) * 10) / 10;
+  return out;
+}
+
+/** Public profile shown to group members. */
+export function profileView(u) {
+  if (!u) return {};
+  const days = u.days || [];
+  return {
+    level: u.level || 1, streak: u.streak || 0,
+    onTarget7: days.filter((d) => d.onTarget).length,
+    workouts7: days.reduce((s, d) => s + (d.workouts?.length || 0), 0),
+    sharesMeals: !!u.shareMeals,
+  };
+}
+
+function listView(key, u) {
+  return {
+    code: u.code || userCode(key), name: u.name || '🙂', level: u.level || 1, streak: u.streak || 0,
+    lastSeen: u.lastSeen || 0, shareAdmin: !!u.shareAdmin, shareMeals: !!u.shareMeals,
+    aiBonus: u.aiBonus || 0, admin: !!u.admin,
+  };
+}
+
+export class MemoryUsers {
+  constructor() { this.users = new Map(); this.config = {}; }
+  async get(key) { return this.users.get(key) || null; }
+  async getMany(keys) { return new Map(keys.map((k) => [k, this.users.get(k) || null])); }
+  async put(key, patch) {
+    const u = { ...(this.users.get(key) || {}), ...patch, code: userCode(key) };
+    this.users.set(key, u);
+    return u;
+  }
+  async byCode(code) {
+    for (const [k, u] of this.users) if ((u.code || userCode(k)) === code) return [k, u];
+    return null;
+  }
+  async list(limit = 300) {
+    return [...this.users.entries()].sort((a, b) => (b[1].lastSeen || 0) - (a[1].lastSeen || 0)).slice(0, limit);
+  }
+  async getConfig() { return this.config; }
+  async setConfig(patch) { this.config = { ...this.config, ...patch }; }
+}
+
+export class FirestoreUsers {
+  constructor(db) { this.db = db; this.col = db.collection('users'); this.cfg = db.collection('config').doc('app'); }
+  async get(key) { const s = await this.col.doc(key).get(); return s.exists ? s.data() : null; }
+  async getMany(keys) {
+    if (!keys.length) return new Map();
+    const snaps = await this.db.getAll(...keys.map((k) => this.col.doc(k)));
+    return new Map(snaps.map((s) => [s.id, s.exists ? s.data() : null]));
+  }
+  async put(key, patch) {
+    const data = { ...patch, code: userCode(key), expireAt: expire() };
+    await this.col.doc(key).set(data, { merge: true });
+    return { ...(await this.get(key)) };
+  }
+  async byCode(code) {
+    const q = await this.col.where('code', '==', code).limit(1).get();
+    return q.empty ? null : [q.docs[0].id, q.docs[0].data()];
+  }
+  async list(limit = 300) {
+    const q = await this.col.orderBy('lastSeen', 'desc').limit(limit).get();
+    return q.docs.map((d) => [d.id, d.data()]);
+  }
+  async getConfig() { const s = await this.cfg.get(); return s.exists ? s.data() : {}; }
+  async setConfig(patch) { await this.cfg.set(patch, { merge: true }); }
+}
+
+/** Extra AI analyses a day for this user (admins get a generous allowance). */
+export async function aiBonus(users, key) {
+  const u = await users.get(key).catch(() => null);
+  if (!u) return 0;
+  return (u.aiBonus || 0) + (u.admin ? 50 : 0);
+}
+
+/** Handles /v1/me* and /v1/admin*. Returns true when handled. */
+export async function handleUsers(req, res, url, key, users, deps) {
+  const { readJson, send, cfg, aiUsedToday } = deps;
+  const path = url.pathname;
+  if (!path.startsWith('/v1/me') && !path.startsWith('/v1/admin')) return false;
+  const body = req.method === 'POST' ? await readJson(req, 64 * 1024) : {};
+
+  // ---------- the user's own record ----------
+  if (path === '/v1/me' && req.method === 'GET') {
+    const u = (await users.get(key)) || {};
+    const conf = await users.getConfig();
+    send(res, 200, {
+      code: userCode(key), admin: !!u.admin, aiLimit: cfg.userLimit + (u.aiBonus || 0) + (u.admin ? 50 : 0),
+      shareAdmin: !!u.shareAdmin, shareMeals: !!u.shareMeals,
+      messages: (u.messages || []).filter((m) => !m.read).slice(-5),
+      announcement: conf.announcement || null,
+    });
+    return true;
+  }
+  if (path === '/v1/me/sync' && req.method === 'POST') {
+    const shareAdmin = !!body.shareAdmin;
+    const shareMeals = !!body.shareMeals;
+    const days = (Array.isArray(body.days) ? body.days : []).slice(0, 7)
+      .map((d) => cleanDay(d, shareAdmin || shareMeals, shareAdmin)).filter(Boolean);
+    const u = await users.put(key, {
+      name: cleanName(body.name), level: num(body.level, 1, 999), xp: num(body.xp, 0, 1e7), streak: num(body.streak, 0, 3650),
+      lastSeen: Date.now(), shareAdmin, shareMeals,
+      // Without any sharing we keep only the light stats used by group profiles.
+      days: shareAdmin || shareMeals ? days : days.map(({ d, onTarget, workouts }) => ({ d, onTarget, workouts })),
+    });
+    send(res, 200, { ok: true, code: u.code });
+    return true;
+  }
+  if (path === '/v1/me/read' && req.method === 'POST') {
+    const ids = new Set((Array.isArray(body.ids) ? body.ids : []).map(String));
+    const u = (await users.get(key)) || {};
+    await users.put(key, { messages: (u.messages || []).map((m) => (ids.has(m.id) ? { ...m, read: true } : m)) });
+    send(res, 200, { ok: true });
+    return true;
+  }
+  if (path === '/v1/me/delete' && req.method === 'POST') {
+    await users.put(key, { days: [], shareAdmin: false, shareMeals: false, messages: [] });
+    send(res, 200, { ok: true });
+    return true;
+  }
+
+  // ---------- becoming an admin ----------
+  if (path === '/v1/admin/claim' && req.method === 'POST') {
+    const ok = cfg.adminCode && cfg.adminCode.length >= 8 &&
+      crypto.timingSafeEqual(Buffer.from(String(body.code || '').padEnd(64).slice(0, 64)), Buffer.from(cfg.adminCode.padEnd(64).slice(0, 64)));
+    if (!ok) { send(res, 403, { error: 'wrong_code' }); return true; }
+    await users.put(key, { admin: true, lastSeen: Date.now() });
+    send(res, 200, { ok: true });
+    return true;
+  }
+
+  // ---------- admin only ----------
+  const me = await users.get(key);
+  if (!me?.admin) { send(res, 403, { error: 'not_admin' }); return true; }
+
+  if (path === '/v1/admin/stats' && req.method === 'GET') {
+    const all = await users.list(1000);
+    const now = Date.now();
+    const foods = new Map();
+    for (const [, u] of all) {
+      if (!u.shareAdmin) continue;
+      for (const d of u.days || []) for (const m of d.meals || []) for (const i of m.items || []) {
+        const n = i.n.split('|')[0];
+        foods.set(n, (foods.get(n) || 0) + 1);
+      }
+    }
+    send(res, 200, {
+      users: all.length,
+      active1: all.filter(([, u]) => now - (u.lastSeen || 0) < 86400e3).length,
+      active7: all.filter(([, u]) => now - (u.lastSeen || 0) < 7 * 86400e3).length,
+      sharing: all.filter(([, u]) => u.shareAdmin).length,
+      admins: all.filter(([, u]) => u.admin).length,
+      aiToday: await aiUsedToday(),
+      aiDailyLimit: cfg.globalLimit,
+      topFoods: [...foods.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([name, count]) => ({ name, count })),
+    });
+    return true;
+  }
+  if (path === '/v1/admin/users' && req.method === 'GET') {
+    const q = String(url.searchParams.get('q') || '').trim().toLowerCase();
+    const list = (await users.list(500)).map(([k, u]) => listView(k, u))
+      .filter((u) => !q || u.name.toLowerCase().includes(q) || u.code.toLowerCase() === q);
+    send(res, 200, { users: list.slice(0, 100) });
+    return true;
+  }
+  const m = path.match(/^\/v1\/admin\/users\/([0-9A-Fa-f]{8})$/);
+  if (m) {
+    const found = await users.byCode(m[1].toUpperCase());
+    if (!found) { send(res, 404, { error: 'not_found' }); return true; }
+    const [k, u] = found;
+    if (req.method === 'POST') {
+      const patch = {};
+      if (body.aiBonus !== undefined) patch.aiBonus = num(body.aiBonus, 0, 200);
+      if (body.admin !== undefined && k !== key) patch.admin = !!body.admin;
+      const text = str(body.message, 500);
+      if (text) {
+        patch.messages = [...(u.messages || []), { id: crypto.randomUUID().slice(0, 8), text, from: me.name || 'Sahtein', at: Date.now(), read: false }].slice(-20);
+      }
+      const nu = await users.put(k, patch);
+      send(res, 200, { ...listView(k, nu) });
+      return true;
+    }
+    send(res, 200, {
+      ...listView(k, u),
+      aiLimit: cfg.userLimit + (u.aiBonus || 0) + (u.admin ? 50 : 0),
+      // Food, weight and daily details only for users who agreed to share them with the coach.
+      days: u.shareAdmin ? (u.days || []) : [],
+      messages: (u.messages || []).slice(-10),
+    });
+    return true;
+  }
+  if (path === '/v1/admin/announce' && req.method === 'POST') {
+    const ar = str(body.ar, 300);
+    const en = str(body.en, 300);
+    await users.setConfig({ announcement: ar || en ? { id: crypto.randomUUID().slice(0, 8), ar: ar || en, en: en || ar, at: Date.now() } : null });
+    send(res, 200, { ok: true });
+    return true;
+  }
+  send(res, 404, { error: 'not_found' });
+  return true;
+}
+
+/** Recent shared meals of group members (today and yesterday). */
+export function feedFor(members, profiles, me) {
+  const items = [];
+  for (const [k, m] of Object.entries(members)) {
+    const u = profiles.get(k);
+    if (!u?.shareMeals) continue;
+    for (const d of (u.days || []).slice(-2)) {
+      for (const meal of d.meals || []) {
+        if (!meal.items?.length) continue;
+        items.push({ name: m.name, me: k === me, d: d.d, slot: meal.slot, kcal: meal.kcal, items: meal.items });
+      }
+    }
+  }
+  return items.sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : 0)).slice(0, 60);
+}

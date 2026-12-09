@@ -424,6 +424,61 @@ object S {
     // v0.4.1
     val aiWaitShort = Tx("Usually takes 5–20 seconds", "عادةً بياخد من ٥ لـ ٢٠ ثانية")
     val aiWaitLong = Tx("Still working on it, almost there…", "لسه شغال عليها، قربنا…")
+
+    // v0.5: sharing, group feed, admin
+    val privacySharing = Tx("Privacy & sharing", "الخصوصية والمشاركة")
+    val shareCoach = Tx("Share with the Sahtein coach", "شارك مع كوتش صحتين", "شاركي مع كوتش صحتين")
+    val shareCoachSub = Tx("Daily summary: meals, calories, workouts, weight", "ملخص يومي: الوجبات والسعرات والتمارين والوزن")
+    val shareCoachConsent = Tx(
+        "The Sahtein team (admins) will see a summary of your last 7 days: meals and calories, protein, water, workouts and weight, so they can follow up and send you advice. You can turn this off any time and your shared data is deleted.",
+        "فريق صحتين (الأدمنز) هيشوف ملخص آخر ٧ أيام: الوجبات والسعرات والبروتين والماية والتمارين والوزن، عشان يتابعوا معاك ويبعتولك نصايح. تقدر تقفلها في أي وقت وبيتمسح اللي اتشارك.",
+        "فريق صحتين (الأدمنز) هيشوف ملخص آخر ٧ أيام: الوجبات والسعرات والبروتين والماية والتمارين والوزن، عشان يتابعوا معاكي ويبعتولك نصايح. تقدري تقفليها في أي وقت وبيتمسح اللي اتشارك.",
+    )
+    val shareGroups = Tx("Show my meals to my challenge groups", "وري وجباتي لمجموعات التحدي", "وري وجباتي لمجموعات التحدي")
+    val shareGroupsSub = Tx("Friends in your groups see what you ate (no weight)", "صحابك في المجموعات يشوفوا أكلت إيه (من غير الوزن)", "صحابك في المجموعات يشوفوا أكلتي إيه (من غير الوزن)")
+    val shareGroupsConsent = Tx(
+        "Members of your challenge groups will see your meals and calories from today and yesterday. Your weight is never shown. You can turn this off any time.",
+        "أعضاء مجموعات التحدي بتاعتك هيشوفوا وجباتك وسعراتها النهارده وامبارح. وزنك عمره ما بيظهر. تقدر تقفلها في أي وقت.",
+        "أعضاء مجموعات التحدي بتاعتك هيشوفوا وجباتك وسعراتها النهارده وامبارح. وزنك عمره ما بيظهر. تقدري تقفليها في أي وقت.",
+    )
+    val shareNote = Tx("Both are off by default. Nothing is shared unless you turn it on.", "الاتنين مقفولين من الأول. مفيش حاجة بتتشارك غير لو إنت فتحتها.", "الاتنين مقفولين من الأول. مفيش حاجة بتتشارك غير لو إنتي فتحتيها.")
+    val yourCode = Tx("Your user code", "كود المستخدم بتاعك")
+    val agree = Tx("I agree", "موافق", "موافقة")
+    val coachMessage = Tx("Message from the Sahtein coach", "رسالة من كوتش صحتين")
+    val gotIt = Tx("Got it", "تمام")
+    val close = Tx("Close", "قفل")
+    val confirm = Tx("Confirm", "تأكيد")
+    val send = Tx("Send", "ابعت", "ابعتي")
+    val levelShort = Tx("Lv", "مستوى ")
+    val streak = Tx("Streak", "أيام ورا بعض")
+    val weekPoints = Tx("Points this week", "نقاط الأسبوع")
+    val onTargetDays7 = Tx("On-target days (7)", "أيام في الهدف (آخر ٧)")
+    val workouts7 = Tx("Workouts (7 days)", "تمارين (آخر ٧ أيام)")
+    val sets = Tx("sets", "مجموعة")
+    val mealsHidden = Tx("This friend keeps their meals private.", "الصاحب ده مخلي وجباته خاصة.")
+    val noMealsYet = Tx("No meals shared yet today.", "لسه مفيش وجبات اتشاركت النهارده.")
+    val groupMeals = Tx("Group meals", "وجبات المجموعة")
+    val groupMealsEmpty = Tx("No shared meals yet. Friends can turn on sharing from Settings.", "لسه مفيش وجبات متشاركة. صحابك يقدروا يفعّلوا المشاركة من الإعدادات.")
+    val shareYourMealsHint = Tx("Turn on \"Show my meals\" in Settings so friends see yours too.", "فعّل \"وري وجباتي\" من الإعدادات عشان صحابك يشوفوا وجباتك.", "فعّلي \"وري وجباتي\" من الإعدادات عشان صحابك يشوفوا وجباتك.")
+    val adminPanel = Tx("Admin panel", "لوحة الأدمن")
+    val adminCode = Tx("Admin code", "كود الأدمن")
+    val adminStats = Tx("Overview", "نظرة عامة")
+    val adminUsers = Tx("Users", "المستخدمين")
+    val adminActive1 = Tx("Active today", "نشطين النهارده")
+    val adminActive7 = Tx("Active this week", "نشطين الأسبوع ده")
+    val adminSharing = Tx("Sharing with the coach", "مشاركين مع الكوتش")
+    val adminAiToday = Tx("AI analyses today", "تحليلات الـ AI النهارده")
+    val adminAdmins = Tx("Admins", "الأدمنز")
+    val adminTopFoods = Tx("Most logged foods", "أكتر أكلات اتسجلت")
+    val adminAnnounce = Tx("Announcement to all users", "إعلان لكل المستخدمين")
+    val adminClearAnnounce = Tx("Remove", "شيل الإعلان")
+    val adminSearch = Tx("Search by name or code", "دوّر بالاسم أو الكود")
+    val adminLastSeen = Tx("Last seen", "آخر ظهور")
+    val adminAiLimit = Tx("AI analyses per day", "تحليلات الـ AI في اليوم")
+    val adminAiLimitNote = Tx("Extra analyses on top of the default daily limit.", "عدد إضافي فوق الحد اليومي العادي.")
+    val adminMakeAdmin = Tx("Admin", "أدمن")
+    val adminSendMessage = Tx("Send a message", "ابعت رسالة", "ابعتي رسالة")
+    val adminNotShared = Tx("This user hasn't agreed to share their meals and weight with the coach.", "المستخدم ده ماوافقش يشارك وجباته ووزنه مع الكوتش.")
 }
 
 /** Shows the default meal names (saved in the language used at sign-up) in the current language. */

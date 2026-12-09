@@ -3,7 +3,8 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { dayKey, nextReset, MemoryStore, FirestoreStore } from './quota.js';
 import { callGemini, postProcess, buildUserText, QuotaExhaustedError, GeminiTimeoutError } from './gemini.js';
-import { handleGroups, MemoryGroups, FirestoreGroups } from './groups.js';
+import { handleGroups, MemoryGroups, FirestoreGroups, memberKey } from './groups.js';
+import { handleUsers, MemoryUsers, FirestoreUsers, aiBonus } from './users.js';
 
 export const config = {
   port: Number(process.env.PORT || 8080),
@@ -14,6 +15,7 @@ export const config = {
   primaryTimeoutMs: Number(process.env.PRIMARY_TIMEOUT_MS || 25000),
   globalLimit: Number(process.env.DAILY_GLOBAL_LIMIT || 300),
   userLimit: Number(process.env.PER_USER_LIMIT || 8),
+  adminCode: process.env.ADMIN_CODE || '',
   maxRefines: Number(process.env.MAX_REFINES || 2),
   tz: process.env.TZ_NAME || 'Africa/Cairo',
   sessionSecret: process.env.SESSION_SECRET || 'dev-only-secret',
@@ -71,17 +73,17 @@ function readJson(req, max) {
   });
 }
 
-function restPayload(cfg, reason, userUsed) {
+function restPayload(cfg, reason, userUsed, limit = cfg.userLimit) {
   return {
     error: 'ai_resting',
     reason, // "global" = app-wide limit reached, "user" = this user's daily limit reached
     message_en: 'The AI is resting for today 😴 Come back tomorrow. You can still log normally.',
     message_ar: 'الذكاء الاصطناعي بيرتاح النهارده 😴 عدي علينا بكره. تقدر تكمل تسجيل عادي.',
-    quota: { used: userUsed, limit: cfg.userLimit, resets_at: nextReset(cfg.tz) },
+    quota: { used: userUsed, limit, resets_at: nextReset(cfg.tz) },
   };
 }
 
-export function createHandler(cfg, store, gemini = callGemini, groups = new MemoryGroups()) {
+export function createHandler(cfg, store, gemini = callGemini, groups = new MemoryGroups(), users = new MemoryUsers()) {
   return async function handler(req, res) {
     try {
       const url = new URL(req.url, 'http://x');
@@ -92,13 +94,15 @@ export function createHandler(cfg, store, gemini = callGemini, groups = new Memo
       if (!UUID.test(installId)) return send(res, 400, { error: 'bad_install_id' });
       const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
       if (!ipAllowed(ip, cfg.ipPerMinute)) return send(res, 429, { error: 'slow_down', retry_after_s: 60 });
-      if (await handleGroups(req, res, url, installId, groups, readJson, send)) return;
       const day = dayKey(cfg.tz);
+      if (await handleGroups(req, res, url, installId, groups, readJson, send, users)) return;
+      if (await handleUsers(req, res, url, memberKey(installId), users, { readJson, send, cfg, aiUsedToday: () => store.dayCount(day) })) return;
+      const userLimit = cfg.userLimit + await aiBonus(users, memberKey(installId));
 
       if (req.method === 'GET' && url.pathname === '/v1/quota') {
         const s = await store.status(day, installId, cfg.globalLimit);
         return send(res, 200, {
-          used: s.userUsed, limit: cfg.userLimit, available: !s.globalExhausted && s.userUsed < cfg.userLimit,
+          used: s.userUsed, limit: userLimit, available: !s.globalExhausted && s.userUsed < userLimit,
           resets_at: nextReset(cfg.tz),
         });
       }
@@ -121,10 +125,10 @@ export function createHandler(cfg, store, gemini = callGemini, groups = new Memo
         sessionId = tok.n;
       }
 
-      const r = await store.reserve(day, installId, cfg.globalLimit, cfg.userLimit, isRefine, sessionId, cfg.maxRefines);
+      const r = await store.reserve(day, installId, cfg.globalLimit, userLimit, isRefine, sessionId, cfg.maxRefines);
       if (!r.ok) {
         if (r.reason === 'session') return send(res, 429, { error: 'too_many_refines' });
-        return send(res, 429, restPayload(cfg, r.reason, r.userUsed));
+        return send(res, 429, restPayload(cfg, r.reason, r.userUsed, userLimit));
       }
 
       let raw;
@@ -151,7 +155,7 @@ export function createHandler(cfg, store, gemini = callGemini, groups = new Memo
         if (e instanceof QuotaExhaustedError) {
           if (e.daily) {
             await store.markExhausted(day).catch(() => {});
-            return send(res, 429, restPayload(cfg, 'global', Math.max(0, r.userUsed - (isRefine ? 0 : 1))));
+            return send(res, 429, restPayload(cfg, 'global', Math.max(0, r.userUsed - (isRefine ? 0 : 1)), userLimit));
           }
           return send(res, 503, { error: 'busy', retry_after_s: 30 });
         }
@@ -162,7 +166,7 @@ export function createHandler(cfg, store, gemini = callGemini, groups = new Memo
 
       const out = postProcess(raw);
       const session = isRefine ? body.session : sign({ u: installId, d: day, n: crypto.randomUUID() }, cfg.sessionSecret);
-      return send(res, 200, { ...out, session, quota: { used: r.userUsed, limit: cfg.userLimit, resets_at: nextReset(cfg.tz) } });
+      return send(res, 200, { ...out, session, quota: { used: r.userUsed, limit: userLimit, resets_at: nextReset(cfg.tz) } });
     } catch (e) {
       if (e.status) return send(res, e.status, { error: e.message });
       console.error('server_error', e);
@@ -174,17 +178,20 @@ export function createHandler(cfg, store, gemini = callGemini, groups = new Memo
 async function main() {
   let store;
   let groups;
+  let users;
   if (config.store === 'memory') {
     store = new MemoryStore();
     groups = new MemoryGroups();
+    users = new MemoryUsers();
   } else {
     const { Firestore } = await import('@google-cloud/firestore');
     const db = new Firestore();
     store = new FirestoreStore(db);
     groups = new FirestoreGroups(db);
+    users = new FirestoreUsers(db);
   }
   if (!config.apiKey) console.warn('GEMINI_API_KEY is not set');
-  http.createServer(createHandler(config, store, callGemini, groups)).listen(config.port, () => {
+  http.createServer(createHandler(config, store, callGemini, groups, users)).listen(config.port, () => {
     console.log(`sahtein-ai listening on ${config.port} (model ${config.model}, global ${config.globalLimit}/day, user ${config.userLimit}/day)`);
   });
 }

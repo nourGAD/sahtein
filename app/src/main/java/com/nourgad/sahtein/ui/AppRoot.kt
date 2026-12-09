@@ -189,6 +189,8 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
                 composable("measurements") { MeasurementsScreen(vm, padding) }
                 composable("fasting") { FastingScreen(vm, padding) }
                 composable("friends") { FriendsScreen(vm, padding) }
+                composable("admin") { AdminScreen(vm, padding, onUser = { nav.navigate("admin/$it") }) }
+                composable("admin/{code}") { e -> AdminUserScreen(vm, e.arguments?.getString("code") ?: "", padding) }
                 composable("recipes") { RecipesScreen(vm, padding, onEdit = { nav.navigate("recipe/$it") }) }
                 composable("recipe/{id}") { e ->
                     RecipeEditor(vm, e.arguments?.getString("id")?.toLongOrNull() ?: 0L, padding, onDone = { nav.popBackStack() })
@@ -223,6 +225,7 @@ private fun titleFor(route: String, lang: LangCtx): String = when (route) {
     "measurements" -> lang.t(S.measurements)
     "fasting" -> lang.t(S.fasting)
     "friends" -> lang.t(S.friendsTitle)
+    "admin" -> lang.t(S.adminPanel)
     "recipes", "recipe" -> lang.t(S.recipes)
     "history", "day" -> lang.t(S.history)
     "week" -> lang.t(S.weeklyReport)
