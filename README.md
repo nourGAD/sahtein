@@ -53,3 +53,18 @@ Firebase sync/backup, barcode scanner (ML Kit + Open Food Facts), a home-screen 
 3. Download **sahtein-aab** from the finished run: `app-release.aab` + `mapping.txt`.
 
 Privacy policy: https://nourgad.github.io/portfolio/sahtein/privacy.html
+
+## Automatic upload to Google Play (optional)
+
+The "Build Play Store bundle (.aab)" workflow can upload the bundle, mapping file, native debug symbols and
+release notes straight to a Play track. One-time setup:
+
+1. Google Cloud console (project `sahtein-514719`) → IAM & Admin → Service Accounts → **Create service account**
+   (name: `play-publisher`, no roles needed) → open it → Keys → Add key → **JSON** → download the file.
+2. Enable the **Google Play Android Developer API** for the project.
+3. Play Console → **Users and permissions** → Invite new users → paste the service account email →
+   App permissions → add Sahtein → tick **Release to testing tracks** (and "Release apps to production" if wanted) → Invite.
+4. GitHub repo → Settings → Secrets and variables → Actions → New secret **PLAY_SERVICE_ACCOUNT_JSON** → paste the
+   whole JSON file content.
+
+Then run the workflow and pick `internal` (internal testing) or `alpha` (closed testing).

@@ -9,25 +9,47 @@
 # Use: GitHub → Actions → "Build Play Store bundle (.aab)" → Run workflow → enter the version.
 # When it finishes, download the .aab + mapping from the repo's Releases page (tag v<name>-<code>).
 # Releases don't use the Actions artifact storage; only the 5 newest builds are kept.
+#
+# Automatic upload to Google Play (optional): add the secret PLAY_SERVICE_ACCOUNT_JSON (see README),
+# then pick a track when running. The bundle, mapping file, debug symbols and release notes are uploaded for you.
 name: Build Play Store bundle (.aab)
 on:
   workflow_dispatch:
     inputs:
       version_code:
-        description: "Version code (must be higher than the last upload)"
+        description: "Version code (must be higher than the last upload). 'auto' = 10 + run number"
         required: true
-        default: "7"
+        default: "auto"
       version_name:
         description: "Version name shown to users"
         required: true
         default: "0.4.2"
+      track:
+        description: "Upload to Google Play (needs PLAY_SERVICE_ACCOUNT_JSON)"
+        type: choice
+        options: [none, internal, alpha]
+        default: internal
+      notes_ar:
+        description: "Release notes (Arabic)"
+        default: "تحسينات وتصليحات."
+      notes_en:
+        description: "Release notes (English)"
+        default: "Improvements and fixes."
 permissions:
   contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    env:
+      HAS_PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
     steps:
+      - name: Work out the version code
+        run: |
+          VC="${{ inputs.version_code }}"
+          if [ "$VC" = "auto" ] || [ -z "$VC" ]; then VC=$((10 + ${{ github.run_number }})); fi
+          echo "VC=$VC" >> "$GITHUB_ENV"
+          echo "Version code: $VC"
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
         with:
@@ -53,19 +75,20 @@ jobs:
             echo "keyPassword=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
           } > keystore.properties
       - name: Build signed bundle
-        run: ./gradlew bundleRelease -PVERSION_CODE=${{ inputs.version_code }} -PVERSION_NAME=${{ inputs.version_name }} --stacktrace
+        run: ./gradlew bundleRelease -PVERSION_CODE=$VC -PVERSION_NAME=${{ inputs.version_name }} --stacktrace
       - name: Remove signing files
         if: always()
         run: rm -f sahtein-upload.jks keystore.properties
       - name: Publish on the Releases page
         env:
           GH_TOKEN: ${{ github.token }}
-          VC: ${{ inputs.version_code }}
           VN: ${{ inputs.version_name }}
         run: |
           mkdir -p out
           cp app/build/outputs/bundle/release/app-release.aab "out/sahtein-$VN-$VC.aab"
           cp app/build/outputs/mapping/release/mapping.txt "out/sahtein-$VN-$VC-mapping.txt"
+          SYM=app/build/outputs/native-debug-symbols/release/native-debug-symbols.zip
+          if [ -f "$SYM" ]; then cp "$SYM" "out/sahtein-$VN-$VC-native-debug-symbols.zip"; fi
           tag="v$VN-$VC"
           gh release delete "$tag" --yes --cleanup-tag 2>/dev/null || true
           gh release create "$tag" out/* --target "${{ github.sha }}" \
@@ -73,3 +96,26 @@ jobs:
           # Keep only the 5 newest builds.
           gh release list --limit 100 --json tagName -q '.[].tagName' | grep '^v' | tail -n +6 |
             while read -r old; do gh release delete "$old" --yes --cleanup-tag; done
+      - name: Release notes for Google Play
+        if: env.HAS_PLAY == 'true' && inputs.track != 'none'
+        env:
+          NOTES_AR: ${{ inputs.notes_ar }}
+          NOTES_EN: ${{ inputs.notes_en }}
+        run: |
+          mkdir -p whatsnew
+          printf '%s' "$NOTES_AR" > whatsnew/whatsnew-ar
+          printf '%s' "$NOTES_EN" > whatsnew/whatsnew-en-US
+          ls out
+      - name: Upload to Google Play
+        if: env.HAS_PLAY == 'true' && inputs.track != 'none'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.nourgad.sahtein
+          releaseFiles: app/build/outputs/bundle/release/app-release.aab
+          releaseName: ${{ inputs.version_name }} (${{ env.VC }})
+          track: ${{ inputs.track }}
+          status: completed
+          mappingFile: app/build/outputs/mapping/release/mapping.txt
+          debugSymbols: ${{ hashFiles('app/build/outputs/native-debug-symbols/release/native-debug-symbols.zip') != '' && 'app/build/outputs/native-debug-symbols/release/native-debug-symbols.zip' || '' }}
+          whatsNewDirectory: whatsnew
