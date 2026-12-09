@@ -136,28 +136,45 @@ export function buildUserText({ mode, text, mealName, answers, previous }) {
   return lines.join('\n');
 }
 
+/**
+ * Thinking settings to try, fastest first. Newer models take thinkingLevel, older ones thinkingBudget;
+ * if a model rejects one (HTTP 400 about thinking) we try the next, ending with the model default.
+ */
+export const THINKING_OPTIONS = [{ thinkingLevel: 'low' }, { thinkingBudget: 0 }, null];
+
 /** Calls the Gemini REST API. Throws QuotaExhaustedError on 429. */
-export async function callGemini({ apiKey, model, userText, imageBase64, fetchImpl = fetch, timeoutMs = 45000 }) {
+export async function callGemini({ apiKey, model, userText, imageBase64, fetchImpl = fetch, timeoutMs = 50000 }) {
   const parts = [{ text: userText }];
   if (imageBase64) parts.push({ inline_data: { mime_type: 'image/jpeg', data: imageBase64 } });
-  const body = {
-    system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
-    contents: [{ role: 'user', parts }],
-    generationConfig: { temperature: 0.2, responseMimeType: 'application/json', responseSchema: RESPONSE_SCHEMA },
-  };
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  const deadline = Date.now() + timeoutMs;
   let res;
-  try {
-    res = await fetchImpl(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
-      body: JSON.stringify(body),
-      signal: ctrl.signal,
-    });
-  } finally {
-    clearTimeout(timer);
+  for (let i = 0; i < THINKING_OPTIONS.length; i++) {
+    const thinking = THINKING_OPTIONS[i];
+    const generationConfig = { temperature: 0.2, responseMimeType: 'application/json', responseSchema: RESPONSE_SCHEMA };
+    if (thinking) generationConfig.thinkingConfig = thinking;
+    const body = {
+      system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
+      contents: [{ role: 'user', parts }],
+      generationConfig,
+    };
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), Math.max(1000, deadline - Date.now()));
+    try {
+      res = await fetchImpl(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
+        body: JSON.stringify(body),
+        signal: ctrl.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+    if (res.status === 400 && i < THINKING_OPTIONS.length - 1) {
+      const detail = await res.clone().text();
+      if (/thinking/i.test(detail)) continue; // this model doesn't accept that setting: try the next one
+    }
+    break;
   }
   if (res.status === 402) {
     // Billing/prepaid credits are used up: treat like the daily limit, so users get "come back tomorrow".

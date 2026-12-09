@@ -135,3 +135,20 @@ test('friends groups: create, join, score, leaderboard, leave', async () => {
     srv.closeAllConnections(); srv.close();
   }
 });
+
+test('gemini: asks for low thinking and falls back when the model rejects it', async () => {
+  const { callGemini } = await import('../src/gemini.js');
+  const seen = [];
+  const ok = { items: [], questions: [], confidence: 'high' };
+  const fakeFetch = async (_url, opts) => {
+    const cfg = JSON.parse(opts.body).generationConfig;
+    seen.push(cfg.thinkingConfig || null);
+    if (cfg.thinkingConfig?.thinkingLevel) {
+      return new Response(JSON.stringify({ error: { message: 'thinking_level is not supported by this model' } }), { status: 400 });
+    }
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(ok), thoughtSignature: 'x' }] } }] }), { status: 200 });
+  };
+  const out = await callGemini({ apiKey: 'k', model: 'm', userText: 'x', fetchImpl: fakeFetch });
+  assert.deepEqual(out, ok);
+  assert.deepEqual(seen, [{ thinkingLevel: 'low' }, { thinkingBudget: 0 }]);
+});
