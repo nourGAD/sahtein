@@ -1,13 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Green heart with a fork (food) and a dumbbell (exercise). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- plate -->
-    <path android:fillColor="#FFFFFF"
-        android:pathData="M54,30a24,24 0,1 1,0 48a24,24 0,1 1,0 -48z" />
-    <path android:fillColor="#1F7A5A"
-        android:pathData="M54,38a16,16 0,1 1,0 32a16,16 0,1 1,0 -32z" />
-    <!-- check mark -->
-    <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="4.5"
-        android:strokeLineCap="round" android:strokeLineJoin="round"
-        android:pathData="M46,54l6,6l11,-12" />
+    <!-- soft shadow -->
+    <path android:fillColor="#40000000" android:pathData="M54,79 C54,79 27,63.5 27,45.5 C27,36.5 34,30 42.5,30 C47.5,30 51.6,33 54,37.2 C56.4,33 60.5,30 65.5,30 C74,30 81,36.5 81,45.5 C81,63.5 54,79 54,79 Z" />
+    <path android:pathData="M54,77 C54,77 27,61.5 27,43.5 C27,34.5 34,28 42.5,28 C47.5,28 51.6,31 54,35.2 C56.4,31 60.5,28 65.5,28 C74,28 81,34.5 81,43.5 C81,61.5 54,77 54,77 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="40" android:startY="28" android:endX="64" android:endY="77"
+                android:startColor="#C8F7A0" android:centerColor="#5CC94F" android:endColor="#1E8A3A" />
+        </aapt:attr>
+    </path>
+    <!-- gloss -->
+    <path android:fillColor="#33FFFFFF" android:pathData="M33,40 C33,34 38,31 42.5,31 C46,31 49,33 51,36 C45,36 37,38 33,44 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M40.6,37 h1.6 v7.6 h1.3 v-7.6 h1.6 v7.6 h1.3 v-7.6 h1.6 v8.8 c0,1.6 -1.1,2.7 -2.6,3 v14.1 c0,0.9 -0.7,1.6 -1.6,1.6 s-1.6,-0.7 -1.6,-1.6 v-14.1 c-1.5,-0.3 -2.6,-1.4 -2.6,-3 z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M56.2,46.2 h3.2 v12.6 h-3.2 z M59.8,48.2 h2.4 v8.6 h-2.4 z M62.2,51.3 h9.6 v2.4 h-9.6 z M71.8,48.2 h2.4 v8.6 h-2.4 z M74.6,46.2 h3.2 v12.6 h-3.2 z" />
 </vector>

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="512" height="512">
+<defs>
+<radialGradient id="bg" cx="54" cy="40" r="80" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#1F8F3C"/><stop offset="1" stop-color="#06301A"/></radialGradient>
+<linearGradient id="h" x1="40" y1="28" x2="64" y2="77" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#C8F7A0"/><stop offset="0.5" stop-color="#5CC94F"/><stop offset="1" stop-color="#1E8A3A"/></linearGradient>
+</defs>
+<rect width="108" height="108" fill="url(#bg)"/>
+<g transform="translate(54 54) scale(1.25) translate(-54 -54)">
+<path fill="#000" fill-opacity="0.25" d="M54,79 C54,79 27,63.5 27,45.5 C27,36.5 34,30 42.5,30 C47.5,30 51.6,33 54,37.2 C56.4,33 60.5,30 65.5,30 C74,30 81,36.5 81,45.5 C81,63.5 54,79 54,79 Z"/>
+<path fill="url(#h)" d="M54,77 C54,77 27,61.5 27,43.5 C27,34.5 34,28 42.5,28 C47.5,28 51.6,31 54,35.2 C56.4,31 60.5,28 65.5,28 C74,28 81,34.5 81,43.5 C81,61.5 54,77 54,77 Z"/>
+<path fill="#fff" fill-opacity="0.2" d="M33,40 C33,34 38,31 42.5,31 C46,31 49,33 51,36 C45,36 37,38 33,44 Z"/>
+<path fill="#fff" d="M40.6,37 h1.6 v7.6 h1.3 v-7.6 h1.6 v7.6 h1.3 v-7.6 h1.6 v8.8 c0,1.6 -1.1,2.7 -2.6,3 v14.1 c0,0.9 -0.7,1.6 -1.6,1.6 s-1.6,-0.7 -1.6,-1.6 v-14.1 c-1.5,-0.3 -2.6,-1.4 -2.6,-3 z"/>
+<path fill="#fff" d="M56.2,46.2 h3.2 v12.6 h-3.2 z M59.8,48.2 h2.4 v8.6 h-2.4 z M62.2,51.3 h9.6 v2.4 h-9.6 z M71.8,48.2 h2.4 v8.6 h-2.4 z M74.6,46.2 h3.2 v12.6 h-3.2 z"/>
+</g></svg>
