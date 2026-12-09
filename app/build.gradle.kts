@@ -32,8 +32,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // Can be overridden from the release workflow: -PVERSION_CODE=3 -PVERSION_NAME=0.3.0
-        versionCode = (project.findProperty("VERSION_CODE") as String?)?.toIntOrNull() ?: 6
-        versionName = (project.findProperty("VERSION_NAME") as String?) ?: "0.4.1"
+        versionCode = (project.findProperty("VERSION_CODE") as String?)?.toIntOrNull() ?: 7
+        versionName = (project.findProperty("VERSION_NAME") as String?) ?: "0.4.2"
         buildConfigField("String", "AI_BASE_URL", "\"$aiBaseUrl\"")
     }
 

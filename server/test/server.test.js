@@ -161,10 +161,10 @@ test('gemini: asks for low thinking and falls back when the model rejects it', a
 test('notes: fills a missing Arabic note from the items', async () => {
   const { noteOr } = await import('../src/gemini.js');
   const items = [{ name_en: 'Koshary', name_ar: 'كشري', grams: 450 }];
-  assert.equal(noteOr('', items, 'ar'), 'التقدير: كشري 450 جم.');
-  assert.equal(noteOr('Only English here', items, 'ar'), 'التقدير: كشري 450 جم.');
+  assert.equal(noteOr('', items, 'ar'), 'حسبناها على أساس: كشري 450 جم. ممكن تعديل الكمية من − / +');
+  assert.equal(noteOr('Only English here', items, 'ar'), 'حسبناها على أساس: كشري 450 جم. ممكن تعديل الكمية من − / +');
   assert.equal(noteOr('طبق متوسط', items, 'ar'), 'طبق متوسط');
-  assert.equal(noteOr('', items, 'en'), 'Estimate: Koshary 450 g.');
+  assert.equal(noteOr('', items, 'en'), 'Based on: Koshary 450 g. Adjust the amount with − / + if needed.');
   assert.ok(noteOr('x '.repeat(200), items, 'en').length <= 221);
 });
 

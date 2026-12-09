@@ -21,6 +21,7 @@ ACCURACY RULES
 6. Ask questions only when the answer would change the total by roughly 15% or more (cooking fat, portion size, sugar, sauce, hidden fillings, skin on chicken, full-fat vs low-fat). Ask at most 3 questions, each with 2-4 short options, written in both English and Egyptian Arabic. If you are confident, return an empty questions array.
 7. When ANSWERS are provided, update the items to match them and return an empty questions array.
 8. Names: give both an English name and an Egyptian Arabic name for each item.
+9. Notes: note_en is one short, friendly sentence (max 20 words) with the main assumption you made, e.g. "Assumed a medium plate cooked with a spoon of oil." note_ar is the same idea in natural Egyptian colloquial Arabic (عامية مصرية), e.g. "افترضنا طبق وسط متطبخ بمعلقة زيت." Never leave note_ar empty, never transliterate, no greetings or emojis.
 
 CATALOG (id: English / Arabic)
 ${CATALOG_TEXT}`;
@@ -74,7 +75,9 @@ export function noteOr(note, items, lang) {
   if (ok) return n.length > 220 ? `${n.slice(0, 217).replace(/\s+\S*$/, '')}…` : n;
   if (!items.length) return '';
   const list = items.map((it) => `${lang === 'ar' ? it.name_ar || it.name_en : it.name_en || it.name_ar} ${it.grams} ${lang === 'ar' ? 'جم' : 'g'}`);
-  return lang === 'ar' ? `التقدير: ${list.join('، ')}.` : `Estimate: ${list.join(', ')}.`;
+  return lang === 'ar'
+    ? `حسبناها على أساس: ${list.join('، ')}. ممكن تعديل الكمية من − / +`
+    : `Based on: ${list.join(', ')}. Adjust the amount with − / + if needed.`;
 }
 
 export function postProcess(raw) {
