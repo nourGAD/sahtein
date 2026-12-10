@@ -57,6 +57,8 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     val sessions: StateFlow<List<WorkoutSession>> = dao.sessions().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val sets: StateFlow<List<SetLog>> = dao.allSets().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    val themeMode = mutableStateOf(app.getSharedPreferences("sahtein", 0).getString("theme_mode", "system") ?: "system")
+    fun setTheme(mode: String) { if (mode in setOf("system", "light", "dark")) { themeMode.value = mode; getApplication<Application>().getSharedPreferences("sahtein", 0).edit().putString("theme_mode", mode).apply() } }
     val ai = AiClient(app)
     val language = mutableStateOf(com.nourgad.sahtein.data.Prefs.language(app))
 
@@ -439,7 +441,14 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         adminBusy.value = false
     }
 
-    fun searchUsers(q: String) = viewModelScope.launch { social.users(q)?.let { adminUsers.value = it } }
+    private var adminSearchJob: kotlinx.coroutines.Job? = null
+    fun searchUsers(q: String) {
+        adminSearchJob?.cancel()
+        adminSearchJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(250)
+            social.users(q.take(100))?.let { adminUsers.value = it }
+        }
+    }
 
     fun loadAdminUser(code: String) = viewModelScope.launch {
         adminUser.value = null
@@ -507,7 +516,7 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     fun copyYesterday(day: Long, slotId: Long) = viewModelScope.launch { repo.copyFromDay(day - 1, day, slotId) }
     fun deleteLog(log: FoodLog) = viewModelScope.launch { repo.deleteLog(log) }
     fun logWeight(kg: Double) = viewModelScope.launch { repo.logWeight(kg) }
-    fun wipe() = viewModelScope.launch { repo.wipe(); Prefs.saveSettings(getApplication(), AppSettings()); settings.value = AppSettings() }
+    fun wipe() = viewModelScope.launch { clearWorkoutDraft(); getApplication<Application>().getSharedPreferences("sahtein_studio", 0).edit().clear().apply(); repo.wipe(); Prefs.saveSettings(getApplication(), AppSettings()); settings.value = AppSettings() }
 
     // ---------- Active workout ----------
     val activeTitle = mutableStateOf("")
@@ -515,7 +524,35 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     val activeStart = mutableStateOf(0L)
     val lastSets = mutableStateOf<Map<String, List<SetLog>>>(emptyMap())
 
+    private val draftPrefs = app.getSharedPreferences("sahtein_studio", 0)
+    init {
+        runCatching {
+            val draft = org.json.JSONObject(draftPrefs.getString("draft", "") ?: "")
+            val rows = draft.getJSONArray("sets")
+            val restored = (0 until minOf(rows.length(), 200)).mapNotNull { i ->
+                val row = rows.getJSONObject(i)
+                val id = row.getString("id")
+                if (id !in com.nourgad.sahtein.domain.ExerciseDb.byId) null else ActiveSet(id, row.optString("reps"), row.optString("kg"), row.optBoolean("done"))
+            }
+            if (restored.isNotEmpty()) {
+                activeTitle.value = draft.optString("title").take(100)
+                activeStart.value = draft.optLong("start").coerceIn(1, System.currentTimeMillis())
+                activeSets.addAll(restored)
+            }
+        }
+    }
+    fun persistWorkoutDraft() {
+        if (activeSets.isEmpty()) { clearWorkoutDraft(); return }
+        val rows = org.json.JSONArray()
+        activeSets.take(200).forEach { row ->
+            rows.put(org.json.JSONObject().put("id", row.exerciseId).put("reps", row.reps.value).put("kg", row.kg.value).put("done", row.done.value))
+        }
+        draftPrefs.edit().putString("draft", org.json.JSONObject().put("title", activeTitle.value).put("start", activeStart.value).put("sets", rows).toString()).apply()
+    }
+    private fun clearWorkoutDraft() { draftPrefs.edit().remove("draft").apply(); activeSets.clear(); activeTitle.value = "" }
+
     fun startWorkout(title: String, exerciseIds: List<String>, defaultSets: (String) -> Int) {
+        if (activeSets.isNotEmpty()) return
         activeTitle.value = title
         activeSets.clear()
         activeStart.value = System.currentTimeMillis()
@@ -524,30 +561,32 @@ class AppVM(app: Application) : AndroidViewModel(app) {
             lastSets.value = last
             exerciseIds.forEach { id ->
                 val prev = last[id].orEmpty()
-                repeat(defaultSets(id)) { i ->
+                repeat(defaultSets(id).coerceIn(1, 10)) { i ->
                     val p = prev.getOrNull(i)
                     activeSets += ActiveSet(id, p?.reps?.toString() ?: "", p?.weightKg?.let { if (it > 0) fmt(it) else "" } ?: "")
                 }
             }
+            persistWorkoutDraft()
         }
     }
 
     fun addSet(exerciseId: String) {
+        if (activeSets.size >= 200) return
         val idx = activeSets.indexOfLast { it.exerciseId == exerciseId }
         val prev = activeSets.getOrNull(idx)
         activeSets.add(idx + 1, ActiveSet(exerciseId, prev?.reps?.value ?: "", prev?.kg?.value ?: ""))
+        persistWorkoutDraft()
     }
 
     fun finishWorkout(onSaved: (Double) -> Unit) {
         val done = activeSets.filter { it.done.value }.map {
             SetDraft(it.exerciseId, it.reps.value.toIntOrNull() ?: 0, it.kg.value.toDoubleOrNull() ?: 0.0)
         }
-        val minutes = ((System.currentTimeMillis() - activeStart.value) / 60_000L).toInt().coerceAtLeast(1)
+        val minutes = ((System.currentTimeMillis() - activeStart.value) / 60_000L).toInt().coerceIn(1, 240)
         val title = activeTitle.value
         viewModelScope.launch {
             val kcal = if (done.isEmpty()) 0.0 else repo.saveWorkout(title, minutes, done)
-            activeSets.clear()
-            activeTitle.value = ""
+            clearWorkoutDraft()
             onSaved(kcal)
         }
     }

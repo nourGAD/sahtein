@@ -166,16 +166,18 @@ object FoodDb {
         Food("ghee", "Ghee", "سمنة", 900.0, 0.0, 0.0, 100.0, u("tbsp" to 13.0), listOf("سمنة", "سمنه", "ghee")),
     )
 
-    val all: List<Food> = base + FoodDbMore.items + FoodDbV4.items
+    val all: List<Food> = base + FoodDbMore.items + FoodDbV4.items + FoodDbRegional.items
 
     val byId: Map<String, Food> = all.associateBy { it.id }
+
+    private val searchIndex by lazy { all.associateWith { food -> (listOf(food.en, food.ar) + food.synonyms).map(Text::normalize) } }
 
     /** Fuzzy search over names and synonyms in both languages. */
     fun search(query: String, limit: Int = 30): List<Food> {
         val q = Text.normalize(query)
         if (q.isBlank()) return all.take(limit)
         return all.mapNotNull { food ->
-            val keys = (listOf(food.en, food.ar) + food.synonyms).map(Text::normalize)
+            val keys = searchIndex.getValue(food)
             val score = keys.maxOf { k ->
                 when {
                     k == q -> 100

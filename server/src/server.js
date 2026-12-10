@@ -1,5 +1,7 @@
 // Sahtein AI proxy. Holds the Gemini key, enforces daily limits, and returns nutrition estimates.
 import http from 'node:http';
+import { PRODUCT, verifySubscription } from './billing.js';
+import { COACH_IDS, COACH_SCHEMA, COACH_PROMPT, coachSelection } from './coach.js';
 import crypto from 'node:crypto';
 import { dayKey, nextReset, MemoryStore, FirestoreStore } from './quota.js';
 import { callGemini, postProcess, buildUserText, QuotaExhaustedError, GeminiTimeoutError } from './gemini.js';
@@ -16,6 +18,7 @@ export const config = {
   globalLimit: Number(process.env.DAILY_GLOBAL_LIMIT || 300),
   userLimit: Number(process.env.PER_USER_LIMIT || 8),
   adminCode: process.env.ADMIN_CODE || '',
+  billingEnabled: process.env.PLAY_BILLING_ENABLED === 'true',
   maxRefines: Number(process.env.MAX_REFINES || 2),
   tz: process.env.TZ_NAME || 'Africa/Cairo',
   sessionSecret: process.env.SESSION_SECRET || 'dev-only-secret',
@@ -106,6 +109,18 @@ export function createHandler(cfg, store, gemini = callGemini, groups = new Memo
       if (await handleGroups(req, res, url, installId, groups, readJson, send, users)) return;
       if (await handleUsers(req, res, url, memberKey(installId), users, { readJson, send, cfg, aiUsedToday: () => store.dayCount(day) })) return;
       const userLimit = cfg.userLimit + await aiBonus(users, memberKey(installId));
+      if (req.method === 'GET' && url.pathname === '/v1/billing/status') {
+        return send(res, 200, { enabled: cfg.billingEnabled === true, product: PRODUCT });
+      }
+      if (req.method === 'POST' && url.pathname === '/v1/billing/verify') {
+        if (!cfg.billingEnabled) return send(res, 503, { error: 'billing_disabled' });
+        const body = await readJson(req, 8192);
+        if (typeof body.token !== 'string' || body.token.length < 10 || body.token.length > 4096) return send(res, 400, { error: 'bad_token' });
+        try {
+          const account = crypto.createHash('sha256').update(installId).digest('hex');
+          return send(res, 200, { active: await verifySubscription(body.token, account) });
+        } catch (_) { return send(res, 503, { error: 'verification_unavailable' }); }
+      }
 
       if (req.method === 'GET' && url.pathname === '/v1/quota') {
         const s = await store.status(day, installId, cfg.globalLimit);
@@ -113,6 +128,25 @@ export function createHandler(cfg, store, gemini = callGemini, groups = new Memo
           used: s.userUsed, limit: userLimit, available: !s.globalExhausted && s.userUsed < userLimit,
           resets_at: nextReset(cfg.tz),
         });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/v1/coach') {
+        const body = await readJson(req, 4096);
+        const question = typeof body.question === 'string' ? body.question.trim() : '';
+        if (question.length < 2 || question.length > 400) return send(res, 400, { error: 'bad_question' });
+        const r = await store.reserve(day, installId, cfg.globalLimit, userLimit, false, null, cfg.maxRefines);
+        if (!r.ok) return send(res, 429, restPayload(cfg, r.reason, r.userUsed, userLimit));
+        try {
+          const raw = await gemini({ apiKey: cfg.apiKey, model: cfg.model, userText: JSON.stringify({ question, allowed: COACH_IDS }),
+            imageBase64: null, timeoutMs: cfg.primaryTimeoutMs, systemPrompt: COACH_PROMPT, responseSchema: COACH_SCHEMA });
+          const topic = coachSelection(raw);
+          if (!topic) throw new Error('invalid coach topic');
+          return send(res, 200, { topic, quota: { used: r.userUsed, limit: userLimit, resets_at: nextReset(cfg.tz) } });
+        } catch (e) {
+          await store.refund(day, installId, false, null).catch(() => {});
+          if (e instanceof QuotaExhaustedError && e.daily) await store.markExhausted(day).catch(() => {});
+          return send(res, 503, { error: 'coach_unavailable' });
+        }
       }
 
       const isAnalyze = req.method === 'POST' && url.pathname === '/v1/analyze';

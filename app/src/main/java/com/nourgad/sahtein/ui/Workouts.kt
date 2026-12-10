@@ -52,7 +52,7 @@ import kotlin.math.roundToInt
 @Composable
 fun WorkoutsScreen(
     profile: Profile, padding: PaddingValues, place: Place, onPlace: (Place) -> Unit,
-    onMuscle: (Muscle) -> Unit, onPlan: (String) -> Unit, hasActive: Boolean, onResume: () -> Unit,
+    onMuscle: (Muscle) -> Unit, onPlan: (String) -> Unit, hasActive: Boolean, onResume: () -> Unit, onCustom: () -> Unit,
 ) {
     val rec = WorkoutPlans.recommended(profile.female, place)
     LazyColumn(
@@ -70,6 +70,7 @@ fun WorkoutsScreen(
                 Text("${rec.perWeek}× / ${LocalLang.current.pick("week", "أسبوع")} · ${rec.days.size} ${LocalLang.current.pick("day types", "أنواع أيام")}")
             }
         }
+        item { OutlinedButton(onClick = onCustom, modifier = Modifier.fillMaxWidth()) { Text(LocalLang.current.pick("Build my own workout", "صمم تمرينك الخاص")) } }
         item { SectionTitle(tr(S.plans)) }
         WorkoutPlans.all.filter { it.place == place && it.id != rec.id }.forEach { p ->
             item {
@@ -255,12 +256,13 @@ fun ActiveWorkoutScreen(vm: AppVM, padding: PaddingValues, onDone: () -> Unit) {
                     rows.forEachIndexed { i, s ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("${i + 1}", Modifier.width(20.dp))
-                            OutlinedTextField(s.reps.value, { v -> s.reps.value = v.filter { it.isDigit() }.take(3) }, Modifier.weight(1f),
+                            OutlinedTextField(s.reps.value, { v -> s.reps.value = v.filter { it.isDigit() }.take(3); vm.persistWorkoutDraft() }, Modifier.weight(1f),
                                 label = { Text(tr(S.reps)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                            OutlinedTextField(s.kg.value, { v -> s.kg.value = v.filter { it.isDigit() || it == '.' }.take(5) }, Modifier.weight(1f),
+                            OutlinedTextField(s.kg.value, { v -> s.kg.value = v.filter { it.isDigit() || it == '.' }.take(5); vm.persistWorkoutDraft() }, Modifier.weight(1f),
                                 label = { Text(tr(S.kg)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                             Checkbox(checked = s.done.value, onCheckedChange = {
                                 s.done.value = it
+                                vm.persistWorkoutDraft()
                                 if (it) restLeft = e.restSec
                             })
                         }

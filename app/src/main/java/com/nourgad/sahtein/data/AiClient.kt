@@ -83,6 +83,24 @@ class AiClient(private val context: Context) {
         }
     }
 
+    suspend fun billingEnabled(): Boolean = withContext(Dispatchers.IO) {
+        if (!configured) return@withContext false
+        runCatching { val (code, j) = request("GET", "/v1/billing/status", null); code == 200 && j.optBoolean("enabled") }.getOrDefault(false)
+    }
+
+    suspend fun verifySubscription(token: String): Boolean = withContext(Dispatchers.IO) {
+        if (!configured) return@withContext false
+        runCatching { val (code, j) = request("POST", "/v1/billing/verify", JSONObject().put("token", token)); code == 200 && j.optBoolean("active") }.getOrDefault(false)
+    }
+
+    suspend fun coachTopic(question: String): String? = withContext(Dispatchers.IO) {
+        if (!configured || question.trim().length !in 2..400) return@withContext null
+        try {
+            val (code, result) = request("POST", "/v1/coach", JSONObject().put("question", question.trim()))
+            if (code == 200) result.optString("topic").takeIf { it in setOf("meals", "shopping", "recovery", "strength", "hydration", "support") } else null
+        } catch (_: Exception) { null }
+    }
+
     suspend fun analyzePhoto(jpegBase64: String, note: String, meal: String): AiResult =
         post("/v1/analyze", JSONObject().put("mode", "photo").put("image", jpegBase64).put("text", note).put("meal", meal))
 
