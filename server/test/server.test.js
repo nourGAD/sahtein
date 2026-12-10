@@ -300,3 +300,29 @@ test('nextReset follows local midnight across DST transitions', () => {
   assert.equal(nextReset('America/New_York', new Date('2026-03-08T05:00:00Z')), '2026-03-09T04:00:00.000Z');
   assert.equal(nextReset('America/New_York', new Date('2026-11-01T04:00:00Z')), '2026-11-02T05:00:00.000Z');
 });
+
+test('coach topic is allowlisted, consumes quota, invalid output is refunded', async () => {
+  const { srv, call } = await serve(async ({ userText }) => userText.includes('bad') ? { topic: 'unsafe' } : { topic: 'meals' });
+  try {
+    assert.equal((await call('/v1/coach', { question: 'x' })).status, 400);
+    const ok = await call('/v1/coach', { question: 'meal ideas' });
+    assert.equal(ok.status, 200); assert.equal(ok.json.topic, 'meals');
+    assert.equal((await call('/v1/coach', { question: 'bad' })).status, 503);
+    assert.equal((await call('/v1/quota')).json.used, 1);
+  } finally { srv.closeAllConnections(); srv.close(); }
+});
+test('billing is disabled by default', async () => {
+  const { srv, call } = await serve(fakeModel);
+  try {
+    assert.equal((await call('/v1/billing/status')).json.enabled, false);
+    assert.equal((await call('/v1/billing/verify', { token: 'untrusted-token' })).status, 503);
+  } finally { srv.closeAllConnections(); srv.close(); }
+});
+test('billing verifies account, product, state and expiry before granting membership', async () => {
+  const { activeSubscription, PRODUCT } = await import('../src/billing.js');
+  const purchase = { subscriptionState: 'SUBSCRIPTION_STATE_ACTIVE', externalAccountIdentifiers: { obfuscatedExternalAccountId: 'account' }, lineItems: [{ productId: PRODUCT, expiryTime: '2099-01-01T00:00:00Z' }] };
+  assert.equal(activeSubscription(purchase, 'account'), true);
+  assert.equal(activeSubscription(purchase, 'another'), false);
+  assert.equal(activeSubscription({ ...purchase, subscriptionState: 'SUBSCRIPTION_STATE_EXPIRED' }, 'account'), false);
+  assert.equal(activeSubscription({ ...purchase, lineItems: [] }, 'account'), false);
+});

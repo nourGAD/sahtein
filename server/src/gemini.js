@@ -164,7 +164,7 @@ export function resetThinkingCache() { thinkingStart.clear(); }
 export class GeminiTimeoutError extends Error {}
 
 /** Calls the Gemini REST API. Throws QuotaExhaustedError on 429. */
-export async function callGemini({ apiKey, model, userText, imageBase64, fetchImpl = fetch, timeoutMs = 55000 }) {
+export async function callGemini({ apiKey, model, userText, imageBase64, fetchImpl = fetch, timeoutMs = 55000, systemPrompt = SYSTEM_PROMPT, responseSchema = RESPONSE_SCHEMA }) {
   const started = Date.now();
   const parts = [{ text: userText }];
   if (imageBase64) parts.push({ inline_data: { mime_type: 'image/jpeg', data: imageBase64 } });
@@ -174,10 +174,10 @@ export async function callGemini({ apiKey, model, userText, imageBase64, fetchIm
   let used = null;
   for (let i = thinkingStart.get(model) || 0; i < THINKING_OPTIONS.length; i++) {
     const thinking = THINKING_OPTIONS[i];
-    const generationConfig = { temperature: 0.2, responseMimeType: 'application/json', responseSchema: RESPONSE_SCHEMA };
+    const generationConfig = { temperature: 0.2, responseMimeType: 'application/json', responseSchema };
     if (thinking) generationConfig.thinkingConfig = thinking;
     const body = {
-      system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
+      system_instruction: { parts: [{ text: systemPrompt }] },
       contents: [{ role: 'user', parts }],
       generationConfig,
     };

@@ -9,7 +9,7 @@
 # Use: GitHub → Actions → "Build Play Store bundle (.aab)" → Run workflow → enter the version,
 # or push a tag release-<version> or a branch release/<version> (e.g. release/0.5.3) to build with the defaults.
 # When it finishes, download the .aab + mapping from the repo's Releases page (tag v<name>-<code>).
-# Releases don't use the Actions artifact storage; only the 5 newest builds are kept.
+# Releases don't use the Actions artifact storage; previous releases are preserved.
 #
 # Automatic upload to Google Play (optional): add the secret PLAY_SERVICE_ACCOUNT_JSON (see README),
 # then pick a track when running. The bundle, mapping file, debug symbols and release notes are uploaded for you.
@@ -27,7 +27,7 @@ on:
       version_name:
         description: "Version name shown to users"
         required: true
-        default: "0.5.2"
+        default: "0.6.0"
       track:
         description: "Upload to Google Play (needs PLAY_SERVICE_ACCOUNT_JSON)"
         type: choice
@@ -39,6 +39,9 @@ on:
       notes_en:
         description: "Release notes (English)"
         default: "Improvements and fixes."
+concurrency:
+  group: sahtein-signed-release
+  cancel-in-progress: false
 permissions:
   contents: write
 jobs:
@@ -94,8 +97,14 @@ jobs:
             echo "keyAlias=${KEY_ALIAS:-upload}"
             echo "keyPassword=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
           } > keystore.properties
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Backend regression tests
+        working-directory: server
+        run: npm test
       - name: Build signed bundle
-        run: ./gradlew testDebugUnitTest bundleRelease -PVERSION_CODE="$VC" -PVERSION_NAME="$VN" --stacktrace
+        run: ./gradlew testDebugUnitTest assembleDebug lintVitalRelease bundleRelease -PVERSION_CODE="$VC" -PVERSION_NAME="$VN" --stacktrace
       - name: Remove signing files
         if: always()
         run: rm -f sahtein-upload.jks keystore.properties
@@ -109,12 +118,10 @@ jobs:
           SYM=app/build/outputs/native-debug-symbols/release/native-debug-symbols.zip
           if [ -f "$SYM" ]; then cp "$SYM" "out/sahtein-$VN-$VC-native-debug-symbols.zip"; fi
           tag="v$VN-$VC"
-          gh release delete "$tag" --yes --cleanup-tag 2>/dev/null || true
+          if gh release view "$tag" >/dev/null 2>&1; then echo "::error::Release already exists; refusing to overwrite"; exit 1; fi
           gh release create "$tag" out/* --target "${{ github.sha }}" \
             --title "Sahtein $VN ($VC)" --notes "$(git log -1 --pretty=%s)" --latest
-          # Keep only the 5 newest builds.
-          gh release list --limit 100 --json tagName -q '.[].tagName' | grep '^v' | tail -n +6 |
-            while read -r old; do gh release delete "$old" --yes --cleanup-tag; done
+          # Preserve existing releases and rollback assets.
       - name: Release notes for Google Play
         if: env.HAS_PLAY == 'true' && env.TRACK != 'none'
         env:

@@ -1,4 +1,4 @@
-# Sahtein (صحتين) — v0.5.2
+# Sahtein (صحتين) — v0.6.0
 
 Android diet & workout tracker. Free, offline-first, formula-based, with optional AI.
 
@@ -71,3 +71,19 @@ release notes straight to a Play track. One-time setup:
    whole JSON file content.
 
 Then run the workflow and pick `internal` (internal testing) or `alpha` (closed testing).
+
+## v0.6.0 Studio upgrade
+- Studio hub and theme controls, Arabic/English; all existing navigation and free features preserved.
+- AI-assisted wellness topic selection, with curated offline cards. Requires deploying the updated server; no generated medical or restrictive diet advice.
+- Expanded Egyptian/Gulf/Levant catalog with 24 clearly labeled recipe estimates (not laboratory-verified); no change to existing food IDs.
+- Custom workout routine, personal bests, local unfinished workout recovery, and admin activity/AI utilization filters.
+- Optional **read-only** Health Connect steps and sleep; no data sync to the server. Android SDK and device ABI compatibility unchanged.
+- Google Play Billing 8 subscription support with server-side receipt validation, expiry/account binding, and acknowledgement; disabled by default. Existing free features remain free.
+- Release workflow now tests backend and Android, serializes release jobs, rejects duplicate tags, preserves historic release assets and publishes mapping/symbols when available.
+- No Room schema changes. Custom routine and active draft are stored locally in preferences; Android backup includes preferences.
+
+### Deployment notes (before enabling optional features)
+- Deploy the updated Cloud Run backend (keep existing service environment/settings). Until deployed the coach falls back to offline cards and subscriptions remain unavailable.
+- Health Connect: declare steps and sleep permissions in Play Console and update the app's privacy policy / data safety declarations; verify on Android 14+ and a supported Android 9–13 device. No app data is collected from Health Connect without consent.
+- Billing: create subscription product `sahtein_pro_monthly`, set a real base plan and pricing, grant Android Publisher API access to the Cloud Run runtime service account, test with license testers, and only then set `PLAY_BILLING_ENABLED=true` on the backend. No purchase flows are started if the setting is false. Pro currently provides 90-day activity CSV export. No money should be taken before setup and testing.
+- Review all estimated regional foods with a dietitian before describing them as verified.

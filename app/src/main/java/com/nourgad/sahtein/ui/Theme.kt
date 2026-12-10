@@ -2,6 +2,9 @@ package com.nourgad.sahtein.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -35,6 +38,6 @@ private val Dark = darkColorScheme(
 )
 
 @Composable
-fun SahteinTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light, content = content)
+fun SahteinTheme(mode: String = "system", content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = if (mode == "dark" || (mode == "system" && isSystemInDarkTheme())) Dark else Light, shapes = Shapes(small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(18.dp), large = RoundedCornerShape(26.dp)), content = content)
 }

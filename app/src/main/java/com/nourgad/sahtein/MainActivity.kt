@@ -26,7 +26,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         openRequest.value = intent?.getStringExtra(Alarms.EXTRA_OPEN)
         setContent {
-            SahteinTheme {
+            SahteinTheme(vm.themeMode.value) {
                 AppRoot(
                     vm = vm,
                     openRequest = openRequest.value,

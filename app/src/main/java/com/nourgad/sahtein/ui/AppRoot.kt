@@ -91,6 +91,7 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
             req == "measure" -> nav.navigate("measurements")
             req == "fasting" -> nav.navigate("fasting")
             req == "friends" -> nav.navigate("friends")
+            req == "health" -> nav.navigate("health")
         }
         onOpenHandled()
     }
@@ -158,7 +159,7 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
                         onMuscle = { nav.navigate("muscle/${it.name}/${place.name}") },
                         onPlan = { nav.navigate("plan/$it") },
                         hasActive = vm.activeSets.isNotEmpty(),
-                        onResume = { nav.navigate("active") })
+                        onResume = { nav.navigate("active") }, onCustom = { nav.navigate("customWorkout") })
                 }
                 composable("muscle/{m}/{p}") { e ->
                     val m = Muscle.valueOf(e.arguments?.getString("m") ?: Muscle.CHEST.name)
@@ -180,10 +181,15 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
                         onExercise = { nav.navigate("exercise/$it") })
                 }
                 composable("active") {
-                    ActiveWorkoutScreen(vm, padding, onDone = { nav.popBackStack("workouts", inclusive = false) })
+                    ActiveWorkoutScreen(vm, padding, onDone = { if (!nav.popBackStack("workouts", inclusive = false)) nav.popBackStack() })
                 }
                 composable("progress") { ProgressScreen(vm, profile, padding, onOpen = { nav.navigate(it) }) }
                 composable("settings") { SettingsScreen(vm, profile, padding, onOpen = { nav.navigate(it) }) }
+                composable("studio") { StudioScreen(vm, padding, onOpen = { nav.navigate(it) }) }
+                composable("coach") { CoachScreen(vm, padding) }
+                composable("health") { HealthScreen(padding) }
+                composable("customWorkout") { CustomWorkoutScreen(vm, padding, onStart = { nav.navigate("active") }) }
+                composable("pro") { ProScreen(vm, padding) }
                 composable("water") { WaterScreen(vm, profile, padding) }
                 composable("supplements") { SupplementsScreen(vm, padding) }
                 composable("measurements") { MeasurementsScreen(vm, padding) }
@@ -219,6 +225,11 @@ private fun androidx.compose.foundation.layout.RowScope.navItem(
 }
 
 private fun titleFor(route: String, lang: LangCtx): String = when (route) {
+    "studio" -> lang.pick("Sahtein Studio", "استوديو صحتين")
+    "coach" -> lang.pick("AI wellness coach", "مدرب صحتين الذكي")
+    "health" -> lang.pick("Health Connect", "ربط الصحة")
+    "customWorkout" -> lang.pick("My workout", "تماريني")
+    "pro" -> "Sahtein Pro"
     "today" -> lang.t(S.appName)
     "water" -> lang.t(S.water)
     "supplements" -> lang.t(S.supplements)

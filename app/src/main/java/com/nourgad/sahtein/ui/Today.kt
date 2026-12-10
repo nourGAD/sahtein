@@ -137,6 +137,7 @@ fun TodayScreen(
                 QuickAction("🔍", tr(S.find), Modifier.weight(1f)) { onQuick(1) }
             }
         }
+        item { StudioBanner(onOpen) }
         item { AnnouncementCard(vm) }
         item { CoachMessagesCard(vm) }
         val loggedDays = stats.filter { it.slotsLogged > 0 }.map { it.day }.toSet()

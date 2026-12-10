@@ -32,8 +32,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // Can be overridden from the release workflow: -PVERSION_CODE=3 -PVERSION_NAME=0.3.0
-        versionCode = (project.findProperty("VERSION_CODE") as String?)?.toIntOrNull() ?: 20
-        versionName = (project.findProperty("VERSION_NAME") as String?) ?: "0.5.2"
+        versionCode = (project.findProperty("VERSION_CODE") as String?)?.toIntOrNull() ?: 1
+        versionName = (project.findProperty("VERSION_NAME") as String?) ?: "0.6.0"
         buildConfigField("String", "AI_BASE_URL", "\"$aiBaseUrl\"")
     }
 
@@ -103,6 +103,8 @@ dependencies {
     implementation("androidx.fragment:fragment-ktx:1.8.8")
     implementation("com.google.android.play:review-ktx:2.0.2")
     implementation("androidx.documentfile:documentfile:1.1.0")
+    implementation("androidx.health.connect:connect-client:1.1.0")
+    implementation("com.android.billingclient:billing-ktx:8.0.0")
 
     if (hasFirebase) {
         implementation(platform("com.google.firebase:firebase-bom:34.0.0"))

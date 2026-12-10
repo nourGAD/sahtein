@@ -226,6 +226,7 @@ fun AdminClaimDialog(vm: AppVM, onDismiss: () -> Unit) {
 fun AdminScreen(vm: AppVM, padding: PaddingValues, onUser: (String) -> Unit) {
     val ctx = LocalContext.current
     var q by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf("all") }
     var ar by rememberSaveable { mutableStateOf("") }
     var en by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(Unit) { vm.loadAdmin() }
@@ -246,6 +247,13 @@ fun AdminScreen(vm: AppVM, padding: PaddingValues, onUser: (String) -> Unit) {
                     StatRow(tr(S.adminSharing), "${st.sharing}")
                     StatRow(tr(S.adminAiToday), "${st.aiToday} / ${st.aiDailyLimit}")
                     StatRow(tr(S.adminAdmins), "${st.admins}")
+                    val l = LocalLang.current
+                    val usage = if (st.aiDailyLimit > 0) (st.aiToday.toFloat() / st.aiDailyLimit).coerceIn(0f, 1f) else 0f
+                    Spacer(Modifier.height(8.dp))
+                    Text(l.pick("AI capacity", "سعة الذكاء"))
+                    androidx.compose.material3.LinearProgressIndicator(progress = { usage }, modifier = Modifier.fillMaxWidth())
+                    Text(l.pick("Active in last 7 days: ${st.active7} / ${st.users}", "نشطون آخر ٧ أيام: ${st.active7} / ${st.users}"))
+                    TextButton(onClick = { vm.loadAdmin(q) }) { Text(l.pick("Refresh dashboard", "تحديث اللوحة")) }
                     if (st.topFoods.isNotEmpty()) {
                         Spacer(Modifier.height(6.dp))
                         Text(tr(S.adminTopFoods), fontWeight = FontWeight.SemiBold)
@@ -273,7 +281,15 @@ fun AdminScreen(vm: AppVM, padding: PaddingValues, onUser: (String) -> Unit) {
             OutlinedTextField(q, { q = it; vm.searchUsers(it) }, Modifier.fillMaxWidth(), singleLine = true,
                 label = { Text(tr(S.adminSearch)) })
         }
-        items(vm.adminUsers.value, key = { it.code }) { u ->
+        item {
+            val l = LocalLang.current
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("all" to l.pick("All", "الكل"), "sharing" to l.pick("Sharing", "مشاركون"), "admins" to l.pick("Admins", "إدارة")).forEach { (value, name) ->
+                    androidx.compose.material3.FilterChip(selected = filter == value, onClick = { filter = value }, label = { Text(name) })
+                }
+            }
+        }
+        items(vm.adminUsers.value.filter { when (filter) { "sharing" -> it.shareAdmin; "admins" -> it.admin; else -> true } }, key = { it.code }) { u ->
             AppCard(modifier = Modifier.clickable { onUser(u.code) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
