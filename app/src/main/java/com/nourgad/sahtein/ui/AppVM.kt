@@ -57,7 +57,7 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     val sessions: StateFlow<List<WorkoutSession>> = dao.sessions().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val sets: StateFlow<List<SetLog>> = dao.allSets().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    val themeMode = mutableStateOf(app.getSharedPreferences("sahtein", 0).getString("theme_mode", "system") ?: "system")
+    val themeMode = mutableStateOf(app.getSharedPreferences("sahtein", 0).getString("theme_mode", "dark") ?: "dark")
     fun setTheme(mode: String) { if (mode in setOf("system", "light", "dark")) { themeMode.value = mode; getApplication<Application>().getSharedPreferences("sahtein", 0).edit().putString("theme_mode", mode).apply() } }
     val ai = AiClient(app)
     val language = mutableStateOf(com.nourgad.sahtein.data.Prefs.language(app))

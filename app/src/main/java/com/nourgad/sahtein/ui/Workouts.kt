@@ -4,6 +4,10 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -53,6 +57,7 @@ import kotlin.math.roundToInt
 fun WorkoutsScreen(
     profile: Profile, padding: PaddingValues, place: Place, onPlace: (Place) -> Unit,
     onMuscle: (Muscle) -> Unit, onPlan: (String) -> Unit, hasActive: Boolean, onResume: () -> Unit, onCustom: () -> Unit,
+    trained: Set<Muscle> = emptySet(),
 ) {
     val rec = WorkoutPlans.recommended(profile.female, place)
     LazyColumn(
@@ -64,24 +69,43 @@ fun WorkoutsScreen(
             Button(onClick = onResume, modifier = Modifier.fillMaxWidth()) { Text("▶ ${tr(S.startWorkout)}") }
         }
         item {
-            AppCard(color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.clickable { onPlan(rec.id) }) {
-                Text(tr(S.recommended), style = MaterialTheme.typography.labelLarge)
-                Text(tr(rec.name), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("${rec.perWeek}× / ${LocalLang.current.pick("week", "أسبوع")} · ${rec.days.size} ${LocalLang.current.pick("day types", "أنواع أيام")}")
+            val l = LocalLang.current
+            HeroCard(Modifier.clickable { onPlan(rec.id) }) {
+                Text(tr(S.recommended).uppercase(), style = MaterialTheme.typography.labelMedium, color = Lime)
+                Text(tr(rec.name), style = MaterialTheme.typography.headlineSmall, color = androidx.compose.ui.graphics.Color.White)
+                Text("${rec.perWeek}× / ${l.pick("week", "أسبوع")} · ${rec.days.size} ${l.pick("day types", "أنواع أيام")}",
+                    color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.8f))
+                Button(onClick = { onPlan(rec.id) }, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Lime, contentColor = androidx.compose.ui.graphics.Color(0xFF111507))) {
+                    Text("${tr(S.startWorkout)}  ▶")
+                }
             }
         }
-        item { OutlinedButton(onClick = onCustom, modifier = Modifier.fillMaxWidth()) { Text(LocalLang.current.pick("Build my own workout", "صمّم تمرينك بنفسك")) } }
+        item {
+            val l = LocalLang.current
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StatChip("${trained.size}", l.pick("muscles this week", "عضلة الأسبوع ده"), Modifier.weight(1f))
+                StatChip("${ExerciseDb.all.count { it.place == place }}", l.pick("exercises", "تمرين"), Modifier.weight(1f))
+                StatChip("${WorkoutPlans.all.count { it.place == place }}", l.pick("programs", "برنامج"), Modifier.weight(1f))
+            }
+        }
+        item { BodyMap(onMuscle = onMuscle, trained = trained) }
+        item { OutlinedButton(onClick = onCustom, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(LocalLang.current.pick("Build my own workout", "صمّم تمرينك بنفسك")) } }
         item { SectionTitle(tr(S.plans)) }
         WorkoutPlans.all.filter { it.place == place && it.id != rec.id }.forEach { p ->
             item {
                 AppCard(modifier = Modifier.clickable { onPlan(p.id) }) {
-                    Text(tr(p.name), fontWeight = FontWeight.SemiBold)
-                    Text("${p.perWeek}× / ${LocalLang.current.pick("week", "أسبوع")}", style = MaterialTheme.typography.bodySmall)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(tr(p.name), fontWeight = FontWeight.SemiBold)
+                            Text("${p.perWeek}× / ${LocalLang.current.pick("week", "أسبوع")}", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text("›", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+                    }
                 }
             }
         }
         item { SectionTitle(tr(S.muscles)) }
-        item { BodyMap(onMuscle = onMuscle) }
         MuscleGroup.entries.forEach { g ->
             item { Text(tr(g.label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
             val ms = Muscle.entries.filter { it.group == g }
@@ -90,8 +114,12 @@ fun WorkoutsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         pair.forEach { m ->
                             AppCard(modifier = Modifier.weight(1f).clickable { onMuscle(m) }) {
-                                Text(m.emoji, style = MaterialTheme.typography.headlineSmall)
-                                Text(tr(m.label), fontWeight = FontWeight.SemiBold)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                                        .background(if (m in trained) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(tr(m.label), fontWeight = FontWeight.SemiBold)
+                                }
                                 Text("${ExerciseDb.forMuscle(m, place).size} ${LocalLang.current.pick("exercises", "تمارين")}",
                                     style = MaterialTheme.typography.bodySmall)
                             }

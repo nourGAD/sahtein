@@ -62,10 +62,36 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 fun AppCard(modifier: Modifier = Modifier, color: Color? = null, content: @Composable () -> Unit) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = color ?: MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = color ?: MaterialTheme.colorScheme.surfaceVariant),
+        border = if (color == null) androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
     ) {
-        Column(Modifier.padding(16.dp)) { content() }
+        Column(Modifier.padding(18.dp)) { content() }
+    }
+}
+
+/** Bold gradient banner used for the main call-to-action on a screen. */
+@Composable
+fun HeroCard(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    Column(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF1B2309), Color(0xFF3C5410), Color(0xFF6E9A12))))
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        content = content,
+    )
+}
+
+/** Small stat chip: big number with a caption, used in rows of quick stats. */
+@Composable
+fun StatChip(value: String, label: String, modifier: Modifier = Modifier, accent: Color = MaterialTheme.colorScheme.primary) {
+    Column(
+        modifier.clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(value, style = MaterialTheme.typography.titleLarge, color = accent)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -75,20 +101,19 @@ fun CalorieRing(eaten: Int, target: Int, modifier: Modifier = Modifier) {
     val frac by androidx.compose.animation.core.animateFloatAsState(raw, androidx.compose.animation.core.tween(900), label = "ring")
     val color = when {
         frac > 1.1f -> Red
-        frac > 0.9f -> Green
         else -> MaterialTheme.colorScheme.primary
     }
-    val track = MaterialTheme.colorScheme.surfaceVariant
+    val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
     val lang = LocalLang.current
     Box(modifier.size(180.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(170.dp)) {
-            val stroke = Stroke(width = 18.dp.toPx(), cap = StrokeCap.Round)
+            val stroke = Stroke(width = 16.dp.toPx(), cap = StrokeCap.Round)
             drawArc(track, 0f, 360f, false, style = stroke)
             drawArc(color, -90f, 360f * frac.coerceAtMost(1f), false, style = stroke)
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             val left = target - eaten
-            Text(if (left >= 0) "$left" else "+${-left}", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            Text(if (left >= 0) "$left" else "+${-left}", style = MaterialTheme.typography.displaySmall, color = color)
             Text("${lang.t(S.kcal)} ${if (left >= 0) lang.t(S.remaining) else lang.t(S.over)}", style = MaterialTheme.typography.bodyMedium)
             Text("$eaten / $target", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -105,9 +130,9 @@ fun MacroBar(label: String, value: Double, target: Int, color: Color, modifier: 
         Spacer(Modifier.height(4.dp))
         LinearProgressIndicator(
             progress = { if (target > 0) (value / target).toFloat().coerceIn(0f, 1f) else 0f },
-            modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+            modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)),
             color = color,
-            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
             drawStopIndicator = {},
         )
     }

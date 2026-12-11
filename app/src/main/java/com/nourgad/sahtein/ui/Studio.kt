@@ -27,12 +27,12 @@ private fun studioPadding(p: PaddingValues) = PaddingValues(start = 16.dp, end =
 @Composable
 fun StudioBanner(onOpen: (String) -> Unit) {
     val lang = LocalLang.current
-    Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF064B3B), Color(0xFF218969))), RoundedCornerShape(26.dp)).padding(20.dp),
+    Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF1B2309), Color(0xFF3C5410), Color(0xFF6E9A12))), RoundedCornerShape(28.dp)).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("SAHTEIN  •  STUDIO", color = Color(0xFFA9EBD2), style = MaterialTheme.typography.labelLarge)
+        Text("SAHTEIN  •  STUDIO", color = Lime, style = MaterialTheme.typography.labelLarge)
         Text(lang.pick("Build healthy habits", "ابني عادات صحية"), color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text(lang.pick("Your coach, workouts and activity — one place.", "مدربك وتمارينك ونشاطك في مكان واحد."), color = Color.White)
-        Button(onClick = { onOpen("studio") }, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF064B3B))) {
+        Button(onClick = { onOpen("studio") }, colors = ButtonDefaults.buttonColors(containerColor = Lime, contentColor = Color(0xFF111507))) {
             Text(lang.pick("Explore Studio", "افتح الاستوديو"))
         }
     }

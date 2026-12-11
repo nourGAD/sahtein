@@ -26,6 +26,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -100,7 +104,8 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(titleFor(topRoute, lang)) },
+                    colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                    title = { Text(titleFor(topRoute, lang), fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold) },
                     navigationIcon = {
                         if (topRoute !in tabs) IconButton(onClick = { nav.popBackStack() }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, lang.t(S.back))
@@ -114,14 +119,15 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
                 )
             },
             bottomBar = {
-                NavigationBar {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
                     navItem(nav, topRoute, "today", Icons.Default.Home, lang.t(S.today))
                     navItem(nav, topRoute, "history", Icons.Default.CalendarMonth, lang.t(S.history))
                     NavigationBarItem(
                         selected = topRoute == "log",
                         onClick = { currentSlot(slots)?.let { nav.navigate("log/${it.id}/${vm.today()}/${defaultTab()}") } },
-                        icon = { Icon(Icons.Default.AddCircle, null) },
+                        icon = { Icon(Icons.Default.AddCircle, null, Modifier.size(30.dp), tint = MaterialTheme.colorScheme.primary) },
                         label = { Text(lang.t(S.log)) },
+                        colors = navColors(),
                     )
                     navItem(nav, topRoute, "workouts", Icons.Default.FitnessCenter, lang.t(S.workouts))
                     navItem(nav, topRoute, "progress", Icons.AutoMirrored.Filled.ShowChart, lang.t(S.progress))
@@ -155,7 +161,12 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
                     WeekScreen(vm, profile, e.arguments?.getString("start")?.toLongOrNull() ?: vm.today(), padding)
                 }
                 composable("workouts") {
-                    WorkoutsScreen(profile, padding, place, { place = it },
+                    val allSets by vm.sets.collectAsStateWithLifecycle()
+                    val trained = remember(allSets) {
+                        val from = vm.today() - 6
+                        allSets.filter { it.epochDay >= from }.mapNotNull { com.nourgad.sahtein.domain.ExerciseDb.byId[it.exerciseId]?.muscle }.toSet()
+                    }
+                    WorkoutsScreen(profile, padding, place, { place = it }, trained = trained,
                         onMuscle = { nav.navigate("muscle/${it.name}/${place.name}") },
                         onPlan = { nav.navigate("plan/$it") },
                         hasActive = vm.activeSets.isNotEmpty(),
@@ -221,8 +232,18 @@ private fun androidx.compose.foundation.layout.RowScope.navItem(
         },
         icon = { Icon(icon, null) },
         label = { Text(label) },
+        colors = navColors(),
     )
 }
+
+@Composable
+private fun navColors() = androidx.compose.material3.NavigationBarItemDefaults.colors(
+    selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+    selectedTextColor = MaterialTheme.colorScheme.primary,
+    indicatorColor = MaterialTheme.colorScheme.primary,
+    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+)
 
 private fun titleFor(route: String, lang: LangCtx): String = when (route) {
     "studio" -> lang.pick("Sahtein Studio", "استوديو صحتين")

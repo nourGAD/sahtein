@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -99,12 +101,16 @@ fun TodayScreen(
                 Column(Modifier.weight(1f)) {
                     Text(LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMM")), style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(tr(S.hello), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(tr(S.hello), style = MaterialTheme.typography.headlineMedium)
+                    Text(lang.pick("Let's make today count.", "يلا نكسب النهارده 💪"), style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary)
                 }
-                Column(horizontalAlignment = Alignment.End) {
-                    Pill("🔥 $streak", Amber)
-                    Spacer(Modifier.height(4.dp))
-                    Pill("⭐ ${tr(S.levelLbl)} ${Stats.level(xp)}", Purple)
+                Column(horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 14.dp, vertical = 8.dp)) {
+                    Text("🔥 $streak", style = MaterialTheme.typography.titleLarge, color = Amber)
+                    Text(lang.pick("day streak", "يوم ورا بعض"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("⭐ ${tr(S.levelLbl)} ${Stats.level(xp)}", style = MaterialTheme.typography.labelMedium, color = Purple)
                 }
             }
         }
