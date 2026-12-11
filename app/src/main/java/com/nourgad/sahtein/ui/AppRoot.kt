@@ -9,6 +9,16 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -100,13 +110,20 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(titleFor(topRoute, lang)) },
+                    title = { Text(titleFor(topRoute, lang), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                     navigationIcon = {
                         if (topRoute !in tabs) IconButton(onClick = { nav.popBackStack() }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, lang.t(S.back))
                         }
                     },
                     actions = {
+                        if (topRoute == "today") {
+                            val dark = bentoDark()
+                            IconButton(onClick = { vm.setTheme(if (dark) "light" else "dark") }) {
+                                Icon(if (dark) Icons.Default.LightMode else Icons.Default.DarkMode, lang.pick(if (dark) "Switch to Light" else "Switch to Dark", if (dark) "الوضع الفاتح" else "الوضع الداكن"))
+                            }
+                        }
                         if (topRoute != "settings") IconButton(onClick = { nav.navigate("settings") }) {
                             Icon(Icons.Default.Settings, lang.t(S.settings))
                         }
@@ -114,27 +131,35 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
                 )
             },
             bottomBar = {
-                NavigationBar {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
                     navItem(nav, topRoute, "today", Icons.Default.Home, lang.t(S.today))
                     navItem(nav, topRoute, "history", Icons.Default.CalendarMonth, lang.t(S.history))
                     NavigationBarItem(
                         selected = topRoute == "log",
-                        onClick = { currentSlot(slots)?.let { nav.navigate("log/${it.id}/${vm.today()}/${defaultTab()}") } },
+                        onClick = { currentSlot(slots)?.let { nav.navigate("log/${it.id}/${vm.today()}/${defaultTab()}") { launchSingleTop = true } } },
                         icon = { Icon(Icons.Default.AddCircle, null) },
-                        label = { Text(lang.t(S.log)) },
+                        label = { Text(lang.t(S.log), maxLines = 1) },
+                        colors = bentoNavColors(),
                     )
                     navItem(nav, topRoute, "workouts", Icons.Default.FitnessCenter, lang.t(S.workouts))
                     navItem(nav, topRoute, "progress", Icons.AutoMirrored.Filled.ShowChart, lang.t(S.progress))
                 }
             },
         ) { padding ->
-            NavHost(nav, startDestination = "today") {
+            NavHost(nav, startDestination = "today",
+                enterTransition = { fadeIn(tween(180)) }, exitTransition = { fadeOut(tween(120)) },
+                popEnterTransition = { fadeIn(tween(180)) }, popExitTransition = { fadeOut(tween(120)) }) {
                 composable("today") {
                     TodayScreen(vm, profile, padding,
                         onLog = { nav.navigate("log/$it/${vm.today()}/${defaultTab()}") },
                         onQuick = { tab -> currentSlot(slots)?.let { nav.navigate("log/${it.id}/${vm.today()}/$tab") } },
                         onSummary = { nav.navigate("summary/${vm.today()}") },
-                        onOpen = { nav.navigate(it) })
+                        onOpen = { destination ->
+                            nav.navigate(destination) {
+                                if (destination in tabs) { popUpTo("today") { saveState = true }; restoreState = true }
+                                launchSingleTop = true
+                            }
+                        })
                 }
                 composable("log/{slot}/{day}/{tab}") { e ->
                     val a = e.arguments
@@ -220,9 +245,19 @@ private fun androidx.compose.foundation.layout.RowScope.navItem(
             }
         },
         icon = { Icon(icon, null) },
-        label = { Text(label) },
+        label = { Text(label, maxLines = 1) },
+        colors = bentoNavColors(),
     )
 }
+
+@Composable
+private fun bentoNavColors() = NavigationBarItemDefaults.colors(
+    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+    selectedTextColor = MaterialTheme.colorScheme.primary,
+    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+)
 
 private fun titleFor(route: String, lang: LangCtx): String = when (route) {
     "studio" -> lang.pick("Sahtein Studio", "استوديو صحتين")

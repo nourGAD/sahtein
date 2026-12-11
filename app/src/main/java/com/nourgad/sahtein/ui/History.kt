@@ -80,6 +80,7 @@ fun HistoryScreen(vm: AppVM, profile: Profile, padding: PaddingValues, onDay: (L
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item { BentoHeader(LocalLang.current.pick("History", "السجل"), LocalLang.current.pick("Calendar, weekly & monthly reports", "التقويم والتقارير الأسبوعية والشهرية")) }
         item {
             Button(onClick = { onWeek(Weekly.weekStart(today).toEpochDay()) }, modifier = Modifier.fillMaxWidth()) {
                 Text("📊 ${tr(S.weeklyReport)}")
@@ -164,6 +165,7 @@ fun DayScreen(vm: AppVM, profile: Profile, day: Long, padding: PaddingValues, on
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item { BentoHeader(LocalLang.current.pick("Daily journal", "سجل اليوم"), LocalLang.current.pick("Meals and activity", "الوجبات والنشاط")) }
         item {
             Text(LocalDate.ofEpochDay(day).format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy")),
                 style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -203,6 +205,7 @@ fun WeekScreen(vm: AppVM, profile: Profile, startEpoch: Long, padding: PaddingVa
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item { BentoHeader(LocalLang.current.pick("Weekly report", "التقرير الأسبوعي"), LocalLang.current.pick("Review your week", "راجع أسبوعك")) }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { start -= 7 }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null) }

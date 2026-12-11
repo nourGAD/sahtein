@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
@@ -59,6 +60,7 @@ fun WorkoutsScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item { BentoHeader(LocalLang.current.pick("Training studio", "استوديو التمرين"), LocalLang.current.pick("Plans, muscle anatomy & exercise library", "برامج وخريطة العضلات ومكتبة التمارين"), Icons.Default.FitnessCenter) }
         item { Segmented(listOf(Place.GYM to "🏋️ ${tr(S.gym)}", Place.HOME to "🏠 ${tr(S.home)}"), place, onPlace) }
         if (hasActive) item {
             Button(onClick = onResume, modifier = Modifier.fillMaxWidth()) { Text("▶ ${tr(S.startWorkout)}") }
@@ -71,6 +73,7 @@ fun WorkoutsScreen(
             }
         }
         item { OutlinedButton(onClick = onCustom, modifier = Modifier.fillMaxWidth()) { Text(LocalLang.current.pick("Build my own workout", "صمّم تمرينك بنفسك")) } }
+        item { BodyMap(onMuscle = onMuscle) }
         item { SectionTitle(tr(S.plans)) }
         WorkoutPlans.all.filter { it.place == place && it.id != rec.id }.forEach { p ->
             item {
@@ -81,7 +84,6 @@ fun WorkoutsScreen(
             }
         }
         item { SectionTitle(tr(S.muscles)) }
-        item { BodyMap(onMuscle = onMuscle) }
         MuscleGroup.entries.forEach { g ->
             item { Text(tr(g.label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
             val ms = Muscle.entries.filter { it.group == g }
@@ -116,6 +118,7 @@ fun MuscleScreen(muscle: Muscle, place: Place, padding: PaddingValues, onExercis
             Text("${muscle.emoji} ${tr(muscle.label)} · ${if (place == Place.GYM) tr(S.gym) else tr(S.home)}",
                 style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         }
+        item { MuscleFocusCard(muscle) }
         list.forEach { e ->
             item {
                 AppCard(modifier = Modifier.clickable { onExercise(e.id) }) {
@@ -134,12 +137,20 @@ fun levelLabel(level: Int, arabic: Boolean) = when (level) {
     else -> if (arabic) "متقدم" else "Advanced"
 }
 
-fun openYoutube(context: android.content.Context, e: Exercise, arabic: Boolean = false) {
-    try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(if (arabic) e.arabicSearchUrl() else e.youtubeUrl())))
-    } catch (_: Exception) {
-        Toast.makeText(context, "YouTube", Toast.LENGTH_SHORT).show()
+fun openYoutube(context: android.content.Context, e: Exercise, arabic: Boolean = false, search: Boolean = false, uiArabic: Boolean = arabic) {
+    val fallback = if (arabic) e.arabicSearchUrl() else e.englishSearchUrl()
+    val urls = if (arabic || search) listOf(fallback) else listOf(e.youtubeUrl(), fallback).distinct()
+    for (url in urls) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            if (context !is android.app.Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (runCatching { context.startActivity(intent) }.isSuccess) return
     }
+    // No YouTube or browser handler: keep the search accessible through the clipboard.
+    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+    clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("YouTube", fallback))
+    val message = if (clipboard != null) { if (uiArabic) "تم نسخ رابط البحث" else "Video search link copied" } else { if (uiArabic) "مش متاح تطبيق لفتح الفيديو" else "No app can open this video" }
+    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
 }
 
 @Composable
@@ -152,17 +163,20 @@ fun ExerciseScreen(id: String, padding: PaddingValues, onLogThis: (Exercise) -> 
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Text(tr(e.name), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text("${e.muscle.emoji} ${tr(e.muscle.label)}", color = MaterialTheme.colorScheme.primary)
+            BentoHeader(tr(e.name), tr(e.muscle.label), Icons.Default.FitnessCenter)
         }
         item {
-            Button(onClick = { openYoutube(ctx, e) }, modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = { openYoutube(ctx, e, uiArabic = lang.arabic) }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text(tr(S.watchYoutube))
             }
-            androidx.compose.material3.OutlinedButton(onClick = { openYoutube(ctx, e, arabic = true) }, modifier = Modifier.fillMaxWidth()) {
+            androidx.compose.material3.OutlinedButton(onClick = { openYoutube(ctx, e, arabic = true, uiArabic = lang.arabic) }, modifier = Modifier.fillMaxWidth()) {
                 Text("🇪🇬 ${tr(S.arabicVideos)}")
             }
+            TextButton(onClick = { openYoutube(ctx, e, search = true, uiArabic = lang.arabic) }, modifier = Modifier.fillMaxWidth()) {
+                Text(lang.pick("Find another tutorial", "دور على فيديو بديل"))
+            }
         }
+        item { MuscleFocusCard(e.muscle) }
         item {
             AppCard {
                 StatRow(tr(S.equipment), tr(e.equipment))
@@ -197,8 +211,7 @@ fun PlanScreen(planId: String, padding: PaddingValues, onStart: (String, List<St
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Text(tr(plan.name), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text("${plan.perWeek}× / ${LocalLang.current.pick("week", "أسبوع")}")
+            BentoHeader(tr(plan.name), "${plan.perWeek}× / ${LocalLang.current.pick("week", "أسبوع")}", Icons.Default.FitnessCenter)
         }
         plan.days.forEach { d ->
             item {
@@ -233,6 +246,7 @@ fun ActiveWorkoutScreen(vm: AppVM, padding: PaddingValues, onDone: () -> Unit) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item { BentoHeader(LocalLang.current.pick("Workout session", "جلسة التمرين"), LocalLang.current.pick("Sets, rest & video tutorials", "مجموعات وراحة وفيديوهات")) }
         item {
             Text(vm.activeTitle.value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -248,7 +262,11 @@ fun ActiveWorkoutScreen(vm: AppVM, padding: PaddingValues, onDone: () -> Unit) {
                 AppCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(tr(e.name), Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                        TextButton(onClick = { openYoutube(ctx, e) }) { Text("▶") }
+                        TextButton(onClick = { openYoutube(ctx, e, uiArabic = lang.arabic) }) { Icon(Icons.Default.PlayArrow, tr(S.watchYoutube)) }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(tr(e.muscle.label), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        TextButton(onClick = { openYoutube(ctx, e, arabic = lang.arabic, search = true) }) { Text(lang.pick("Other videos", "فيديوهات بديلة")) }
                     }
                     val last = vm.lastSets.value[exId].orEmpty()
                     if (last.isNotEmpty()) Text("${tr(S.previous)}: " + last.joinToString("  ") { "${it.reps}×${fmt(it.weightKg)}" },

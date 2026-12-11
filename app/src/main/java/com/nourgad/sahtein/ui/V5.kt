@@ -235,6 +235,7 @@ fun AdminScreen(vm: AppVM, padding: PaddingValues, onUser: (String) -> Unit) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item { BentoHeader(LocalLang.current.pick("Admin dashboard", "لوحة الإدارة"), LocalLang.current.pick("Users and app management", "المستخدمين وإدارة التطبيق")) }
         item {
             AppCard {
                 Text("📊 ${tr(S.adminStats)}", fontWeight = FontWeight.SemiBold)
@@ -327,6 +328,7 @@ fun AdminUserScreen(vm: AppVM, code: String, padding: PaddingValues) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item { BentoHeader(LocalLang.current.pick("User dashboard", "لوحة المستخدم"), LocalLang.current.pick("User details", "تفاصيل المستخدم")) }
         item {
             AppCard {
                 Text("${if (d.user.admin) "🛡️ " else ""}${d.user.name}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)

@@ -95,8 +95,9 @@ fun ProScreen(vm: AppVM, padding: PaddingValues) {
         }
     }
     Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        BentoHeader("Sahtein Pro", l.pick("Optional membership", "عضوية اختيارية"))
         AppCard(color = MaterialTheme.colorScheme.primaryContainer) {
-            Text("Sahtein Pro", style = MaterialTheme.typography.headlineLarge)
+            Text("Sahtein Pro", style = MaterialTheme.typography.titleLarge)
             Text(l.pick("Optional membership: 90-day activity CSV exports. All existing free features remain free.", "عضوية اختيارية: تصدير تقرير نشاط ٩٠ يوم. وكل المميزات المجانية هتفضل مجانية."))
         }
         if (!enabled && !checking) Text(l.pick("Subscriptions are not open yet. No payment is taken.", "الاشتراكات لسه مش متاحة، ومفيش أي فلوس هتتسحب."))

@@ -53,6 +53,7 @@ fun HealthScreen(padding: PaddingValues) {
     }
     val launcher = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { scope.launch { refresh() } }
     Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        BentoHeader(l.pick("Health Connect", "ربط الصحة"), l.pick("Steps and sleep", "الخطوات والنوم"))
         AppCard {
             Text(l.pick("Your activity and recovery", "نشاطك وتعافيك"), style = MaterialTheme.typography.headlineSmall)
             Text(l.pick("Optional read-only access to steps and sleep. The data stays on this device, is displayed only here, and is not sent to our AI, coaches or advertisers. You can revoke access at any time.", "قراءة اختيارية للخطوات والنوم بس. البيانات بتفضل على موبايلك وبتظهر هنا بس، ومش بتتبعت للذكاء ولا للمدربين ولا لأي إعلانات. وتقدر تلغي الصلاحية في أي وقت."))

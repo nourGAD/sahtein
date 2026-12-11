@@ -138,6 +138,7 @@ fun AiTab(vm: AppVM, day: Long, slotId: Long, mealName: String, onLogNormally: (
     val startVoice = rememberVoice { text = it; analyzeText() }.second
 
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { BentoHeader(LocalLang.current.pick("AI meal scanner", "ماسح الوجبات الذكي"), LocalLang.current.pick("Photo, gallery or text", "صورة أو معرض أو كتابة")) }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(tr(S.aiLeft), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)

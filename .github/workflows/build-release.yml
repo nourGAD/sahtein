@@ -27,7 +27,7 @@ on:
       version_name:
         description: "Version name shown to users"
         required: true
-        default: "0.6.0"
+        default: "0.7.0"
       track:
         description: "Upload to Google Play (needs PLAY_SERVICE_ACCOUNT_JSON)"
         type: choice

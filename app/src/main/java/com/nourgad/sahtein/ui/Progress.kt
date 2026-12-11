@@ -65,6 +65,7 @@ fun ProgressScreen(vm: AppVM, profile: Profile, padding: PaddingValues, onOpen: 
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item { BentoHeader(LocalLang.current.pick("Your progress", "تقدمك"), LocalLang.current.pick("Trends, achievements & activity", "اتجاهات وإنجازات ونشاط")) }
         item {
             AppCard(color = Purple.copy(alpha = 0.12f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

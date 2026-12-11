@@ -98,7 +98,7 @@ fun LogScreen(vm: AppVM, profile: Profile, slotId: Long, day: Long, padding: Pad
 
     Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding())) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Text("${slotName(slot.name, lang)} · ${tr(S.thisMeal)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            BentoHeader(slotName(slot.name, lang), lang.pick("Log a meal", "سجّل وجبتك"))
             Spacer(Modifier.height(6.dp))
             val mine = dayLogs.filter { it.slotId == slotId }
             if (mine.isEmpty()) {

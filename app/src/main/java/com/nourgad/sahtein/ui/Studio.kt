@@ -27,12 +27,10 @@ private fun studioPadding(p: PaddingValues) = PaddingValues(start = 16.dp, end =
 @Composable
 fun StudioBanner(onOpen: (String) -> Unit) {
     val lang = LocalLang.current
-    Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF064B3B), Color(0xFF218969))), RoundedCornerShape(26.dp)).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("SAHTEIN  •  STUDIO", color = Color(0xFFA9EBD2), style = MaterialTheme.typography.labelLarge)
-        Text(lang.pick("Build healthy habits", "ابني عادات صحية"), color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text(lang.pick("Your coach, workouts and activity — one place.", "مدربك وتمارينك ونشاطك في مكان واحد."), color = Color.White)
-        Button(onClick = { onOpen("studio") }, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF064B3B))) {
+    AppCard {
+        BentoHeader(lang.pick("Sahtein Studio", "استوديو صحتين"), lang.pick("Your coach, workouts and activity — one place.", "مدربك وتمارينك ونشاطك في مكان واحد."))
+        Spacer(Modifier.height(8.dp))
+        Button(onClick = { onOpen("studio") }, modifier = Modifier.fillMaxWidth()) {
             Text(lang.pick("Explore Studio", "افتح الاستوديو"))
         }
     }
@@ -43,11 +41,7 @@ fun StudioSettings(vm: AppVM, onOpen: (String) -> Unit) {
     val lang = LocalLang.current
     AppCard {
         Text(lang.pick("Appearance", "الشكل"), fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("system" to lang.pick("System", "النظام"), "light" to lang.pick("Light", "فاتح"), "dark" to lang.pick("Dark", "داكن")).forEach { (mode, label) ->
-                FilterChip(selected = vm.themeMode.value == mode, onClick = { vm.setTheme(mode) }, label = { Text(label) })
-            }
-        }
+        Segmented(listOf("system" to lang.pick("System", "النظام"), "light" to lang.pick("Light", "فاتح"), "dark" to lang.pick("Dark", "داكن")), vm.themeMode.value, vm::setTheme)
         TextButton(onClick = { onOpen("studio") }) { Text(lang.pick("Sahtein Studio", "استوديو صحتين")) }
     }
 }
@@ -62,11 +56,8 @@ fun StudioScreen(vm: AppVM, padding: PaddingValues, onOpen: (String) -> Unit) {
     var billingOpen by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { billingOpen = vm.ai.billingEnabled() }
     LazyColumn(contentPadding = studioPadding(padding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { AppCard(color = MaterialTheme.colorScheme.primaryContainer) {
-            Text(l.pick("Your week", "أسبوعك"), style = MaterialTheme.typography.headlineSmall)
-            Text(l.pick("$days logged days · $workouts workouts", "$days أيام تسجيل · $workouts تمارين"))
-            Text(l.pick("Celebrate consistency, not perfection.", "المهم الاستمرار، مش الكمال."))
-        } }
+        item { BentoHeader(l.pick("Your week", "أسبوعك"), l.pick("$days logged days · $workouts workouts", "$days أيام تسجيل · $workouts تمارين")) }
+        item { Text(l.pick("Celebrate consistency, not perfection.", "المهم الاستمرار، مش الكمال."), style = MaterialTheme.typography.bodyMedium) }
         items(listOf(
             Triple("coach", l.pick("AI wellness coach", "المدرب الذكي"), l.pick("Meal ideas, recovery and helpful habits", "أفكار وجبات ونوم وعادات مفيدة")),
             Triple("customWorkout", l.pick("My workout builder", "صمم تمرينك"), l.pick("Choose exercises, save plans and review records", "اختار تمارينك واحفظها وتابع أرقامك")),
@@ -99,6 +90,7 @@ fun CoachScreen(vm: AppVM, padding: PaddingValues) {
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     LazyColumn(contentPadding = studioPadding(padding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { BentoHeader(l.pick("AI wellness coach", "المدرب الذكي"), l.pick("Your daily companion", "رفيقك كل يوم")) }
         item { AppCard {
             Text(l.pick("Ask the wellness coach", "اسأل المدرب الذكي"), style = MaterialTheme.typography.titleLarge)
             Text(l.pick("Choose a topic offline, or ask AI to select a reviewed wellness card. Your question only is sent to the AI server. No medical advice.", "اختار موضوع من تحت (من غير نت)، أو اسأل والذكاء يختارلك النصيحة المناسبة. سؤالك بس اللي بيتبعت للسيرفر. ده مش بديل عن الدكتور."))
@@ -133,6 +125,7 @@ fun CustomWorkoutScreen(vm: AppVM, padding: PaddingValues, onStart: () -> Unit) 
     val sets by vm.sets.collectAsStateWithLifecycle()
     val results = remember(query, l.arabic) { ExerciseDb.all.filter { l.t(it.name).contains(query.trim(), ignoreCase = true) } }
     LazyColumn(contentPadding = studioPadding(padding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item { BentoHeader(LocalLang.current.pick("Workout builder", "صمّم تمرينك"), LocalLang.current.pick("Your personal exercise library", "مكتبة تمارينك الخاصة")) }
         item { AppCard {
             OutlinedTextField(title, { title = it.take(80) }, Modifier.fillMaxWidth(), label = { Text(l.pick("Routine name", "اسم التمرين")) })
             Text(l.pick("${selected.size} exercises selected (max 20)", "اخترت ${selected.size} تمرين (الحد ٢٠)"))

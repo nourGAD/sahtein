@@ -16,6 +16,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -97,7 +101,7 @@ fun TodayScreen(
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMM")), style = MaterialTheme.typography.labelLarge,
+                    Text(LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMM", if (lang.arabic) java.util.Locale.forLanguageTag("ar-EG") else java.util.Locale.ENGLISH)), style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(tr(S.hello), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 }
@@ -108,8 +112,10 @@ fun TodayScreen(
                 }
             }
         }
+        item { BentoCoach { onOpen("coach") } }
         item {
             AppCard {
+                Text(lang.pick("Daily overview", "ملخّص يومك"), style = MaterialTheme.typography.titleLarge)
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     CalorieRing(logs.sumOf { it.kcal }.roundToInt(), target)
                 }
@@ -130,11 +136,21 @@ fun TodayScreen(
             }
         }
         item {
-            // Quick actions: the fastest ways to log the current meal.
+            Button(onClick = { onQuick(0) }, modifier = Modifier.fillMaxWidth().height(58.dp), shape = MaterialTheme.shapes.large) {
+                Icon(Icons.Default.CameraAlt, null)
+                Spacer(Modifier.width(10.dp))
+                Text(lang.pick("Scan a meal", "صوّر وجبتك"), style = MaterialTheme.typography.titleMedium)
+            }
+            Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                QuickAction("📸", tr(S.snap), Modifier.weight(1f)) { onQuick(0) }
                 QuickAction("🎙️", tr(S.sayIt), Modifier.weight(1f)) { onQuick(2) }
                 QuickAction("🔍", tr(S.find), Modifier.weight(1f)) { onQuick(1) }
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BentoTile(lang.pick("Training", "التمرين"), lang.pick("Plans & muscles", "خطط وعضلات"), Icons.Default.FitnessCenter, Modifier.weight(1f)) { onOpen("workouts") }
+                BentoTile(lang.pick("Health", "الصحة"), lang.pick("Steps & sleep", "خطوات ونوم"), Icons.Default.Favorite, Modifier.weight(1f), alternate = true) { onOpen("health") }
             }
         }
         item { StudioBanner(onOpen) }
@@ -286,6 +302,7 @@ fun SummaryScreen(vm: AppVM, profile: Profile, day: Long, padding: PaddingValues
     val ctx = LocalContext.current
     LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp,
         bottom = padding.calculateBottomPadding() + 16.dp)) {
+        item { BentoHeader(LocalLang.current.pick("Daily summary", "ملخص اليوم"), LocalLang.current.pick("Meals and activity", "الوجبات والنشاط")) }
         item {
             AppCard { Text(text, style = MaterialTheme.typography.bodyLarge) }
             Spacer(Modifier.height(12.dp))
