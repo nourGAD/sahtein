@@ -70,7 +70,7 @@ fun WorkoutsScreen(
                 Text("${rec.perWeek}× / ${LocalLang.current.pick("week", "أسبوع")} · ${rec.days.size} ${LocalLang.current.pick("day types", "أنواع أيام")}")
             }
         }
-        item { OutlinedButton(onClick = onCustom, modifier = Modifier.fillMaxWidth()) { Text(LocalLang.current.pick("Build my own workout", "صمم تمرينك الخاص")) } }
+        item { OutlinedButton(onClick = onCustom, modifier = Modifier.fillMaxWidth()) { Text(LocalLang.current.pick("Build my own workout", "صمّم تمرينك بنفسك")) } }
         item { SectionTitle(tr(S.plans)) }
         WorkoutPlans.all.filter { it.place == place && it.id != rec.id }.forEach { p ->
             item {

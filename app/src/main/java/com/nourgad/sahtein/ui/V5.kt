@@ -250,10 +250,10 @@ fun AdminScreen(vm: AppVM, padding: PaddingValues, onUser: (String) -> Unit) {
                     val l = LocalLang.current
                     val usage = if (st.aiDailyLimit > 0) (st.aiToday.toFloat() / st.aiDailyLimit).coerceIn(0f, 1f) else 0f
                     Spacer(Modifier.height(8.dp))
-                    Text(l.pick("AI capacity", "سعة الذكاء"))
+                    Text(l.pick("AI capacity", "استهلاك الذكاء النهارده"))
                     androidx.compose.material3.LinearProgressIndicator(progress = { usage }, modifier = Modifier.fillMaxWidth())
-                    Text(l.pick("Active in last 7 days: ${st.active7} / ${st.users}", "نشطون آخر ٧ أيام: ${st.active7} / ${st.users}"))
-                    TextButton(onClick = { vm.loadAdmin(q) }) { Text(l.pick("Refresh dashboard", "تحديث اللوحة")) }
+                    Text(l.pick("Active in last 7 days: ${st.active7} / ${st.users}", "نشطين آخر ٧ أيام: ${st.active7} / ${st.users}"))
+                    TextButton(onClick = { vm.loadAdmin(q) }) { Text(l.pick("Refresh dashboard", "حدّث اللوحة")) }
                     if (st.topFoods.isNotEmpty()) {
                         Spacer(Modifier.height(6.dp))
                         Text(tr(S.adminTopFoods), fontWeight = FontWeight.SemiBold)
@@ -284,7 +284,7 @@ fun AdminScreen(vm: AppVM, padding: PaddingValues, onUser: (String) -> Unit) {
         item {
             val l = LocalLang.current
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("all" to l.pick("All", "الكل"), "sharing" to l.pick("Sharing", "مشاركون"), "admins" to l.pick("Admins", "إدارة")).forEach { (value, name) ->
+                listOf("all" to l.pick("All", "الكل"), "sharing" to l.pick("Sharing", "مشاركين"), "admins" to l.pick("Admins", "إدارة")).forEach { (value, name) ->
                     androidx.compose.material3.FilterChip(selected = filter == value, onClick = { filter = value }, label = { Text(name) })
                 }
             }

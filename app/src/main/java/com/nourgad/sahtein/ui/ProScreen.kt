@@ -45,14 +45,14 @@ fun ProScreen(vm: AppVM, padding: PaddingValues) {
                 if (vm.ai.verifySubscription(p.purchaseToken)) { active = true; break }
             }
             checking = false
-            message = if (active) l.pick("Membership verified.", "تم التحقق من العضوية.") else l.pick("No verified active membership. If a payment is pending, restore later.", "لا توجد عضوية نشطة مؤكدة. إذا كانت عملية الدفع معلّقة، استعدها لاحقاً.")
+            message = if (active) l.pick("Membership verified.", "العضوية متأكدة ✅") else l.pick("No verified active membership. If a payment is pending, restore later.", "مفيش عضوية شغالة. لو الدفع لسه معلّق، جرّب ترجّعها بعدين.")
         }
     }
     fun restore(b: BillingClient) {
         checking = true
         b.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build()) { result, purchases ->
             if (result.responseCode == BillingClient.BillingResponseCode.OK) verify(purchases)
-            else { checking = false; message = l.pick("Could not restore purchases.", "تعذر استعادة المشتريات.") }
+            else { checking = false; message = l.pick("Could not restore purchases.", "ماقدرناش نرجّع المشتريات.") }
         }
     }
     LaunchedEffect(Unit) {
@@ -61,7 +61,7 @@ fun ProScreen(vm: AppVM, padding: PaddingValues) {
         if (enabled) {
             val b = BillingClient.newBuilder(context).setListener { result, purchases ->
                 if (result.responseCode == BillingClient.BillingResponseCode.OK) verify(purchases.orEmpty())
-                else { checking = false; message = l.pick("Purchase not completed.", "لم تكتمل عملية الشراء.") }
+                else { checking = false; message = l.pick("Purchase not completed.", "الشراء ماكملش.") }
             }.enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build()).build()
             client = b
             b.startConnection(object : BillingClientStateListener {
@@ -91,17 +91,17 @@ fun ProScreen(vm: AppVM, padding: PaddingValues) {
                     }
                 } ?: error("no output")
             }.isSuccess }
-            message = if (ok) l.pick("Report exported.", "تم تصدير التقرير.") else l.pick("Export failed.", "فشل التصدير.")
+            message = if (ok) l.pick("Report exported.", "التقرير اتصدّر.") else l.pick("Export failed.", "التصدير مانجحش.")
         }
     }
     Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         AppCard(color = MaterialTheme.colorScheme.primaryContainer) {
             Text("Sahtein Pro", style = MaterialTheme.typography.headlineLarge)
-            Text(l.pick("Optional membership: 90-day activity CSV exports. All existing free features remain free.", "عضوية اختيارية: تصدير تقارير النشاط لـ ٩٠ يوماً. جميع الوظائف المجانية السابقة تبقى مجانية."))
+            Text(l.pick("Optional membership: 90-day activity CSV exports. All existing free features remain free.", "عضوية اختيارية: تصدير تقرير نشاط ٩٠ يوم. وكل المميزات المجانية هتفضل مجانية."))
         }
-        if (!enabled && !checking) Text(l.pick("Subscriptions are not open yet. No payment is taken.", "الاشتراكات غير متاحة حالياً. لن يتم تحصيل أي مبلغ."))
+        if (!enabled && !checking) Text(l.pick("Subscriptions are not open yet. No payment is taken.", "الاشتراكات لسه مش متاحة، ومفيش أي فلوس هتتسحب."))
         if (checking) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (active) Button(onClick = { export.launch("sahtein-activity.csv") }) { Text(l.pick("Export activity report", "تصدير تقرير النشاط")) }
+        if (active) Button(onClick = { export.launch("sahtein-activity.csv") }) { Text(l.pick("Export activity report", "صدّر تقرير النشاط")) }
         if (enabled && connected) {
             val price = offer?.pricingPhases?.pricingPhaseList?.joinToString(" · ") { "${it.formattedPrice} / ${it.billingPeriod}" }
             if (price != null) Text(price)
@@ -113,12 +113,12 @@ fun ProScreen(vm: AppVM, padding: PaddingValues) {
                 val account = MessageDigest.getInstance("SHA-256").digest(vm.ai.installId.toByteArray()).joinToString("") { "%02x".format(it.toInt() and 255) }
                 val params = BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(details).setOfferToken(token).build()
                 val result = b.launchBillingFlow(activity, BillingFlowParams.newBuilder().setProductDetailsParamsList(listOf(params)).setObfuscatedAccountId(account).build())
-                if (result.responseCode != BillingClient.BillingResponseCode.OK) message = l.pick("Purchase unavailable.", "الشراء غير متاح.")
+                if (result.responseCode != BillingClient.BillingResponseCode.OK) message = l.pick("Purchase unavailable.", "الشراء مش متاح دلوقتي.")
             }) { Text(l.pick("Subscribe with Google Play", "اشترك عبر جوجل بلاي")) }
-            OutlinedButton(enabled = !checking, onClick = { client?.let { restore(it) } }) { Text(l.pick("Restore purchases", "استعادة المشتريات")) }
+            OutlinedButton(enabled = !checking, onClick = { client?.let { restore(it) } }) { Text(l.pick("Restore purchases", "رجّع مشترياتك")) }
         }
         TextButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/account/subscriptions"))) } }) {
-            Text(l.pick("Manage subscriptions in Google Play", "إدارة الاشتراكات في جوجل بلاي"))
+            Text(l.pick("Manage subscriptions in Google Play", "إدارة الاشتراك من جوجل بلاي"))
         }
         Text(message)
     }
