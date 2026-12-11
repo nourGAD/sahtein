@@ -1,6 +1,7 @@
 package com.nourgad.sahtein.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,16 +55,18 @@ fun minuteLabel(m: Int): String = "%02d:%02d".format(m / 60, m % 60)
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
-    Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
-        modifier = modifier.padding(top = 16.dp, bottom = 8.dp))
+    Text(text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+        modifier = modifier.padding(top = 12.dp, bottom = 5.dp))
 }
 
 @Composable
 fun AppCard(modifier: Modifier = Modifier, color: Color? = null, content: @Composable () -> Unit) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = color ?: MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = color ?: MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (bentoDark()) 0.dp else 1.dp),
     ) {
         Column(Modifier.padding(16.dp)) { content() }
     }

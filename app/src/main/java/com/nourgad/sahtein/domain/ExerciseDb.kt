@@ -44,35 +44,38 @@ data class Exercise(
 ) {
     /** A hand-picked form tutorial when we have one, otherwise a YouTube search. */
     fun youtubeUrl(): String = ExerciseVideos.ids[id]?.let { "https://www.youtube.com/watch?v=$it" }
-        ?: ("https://www.youtube.com/results?search_query=" + URLEncoder.encode("${name.en} proper form", "UTF-8"))
+        ?: englishSearchUrl()
+
+    fun englishSearchUrl(): String =
+        "https://www.youtube.com/results?search_query=" + URLEncoder.encode("${name.en} proper form", "UTF-8")
 
     /** Arabic explanations: a search, so the user can pick a coach they like. */
     fun arabicSearchUrl(): String =
         "https://www.youtube.com/results?search_query=" + URLEncoder.encode("طريقة ${name.arM} الصحيحة", "UTF-8")
 }
 
-/** Curated YouTube form tutorials (checked Nov 2026). Key = exercise id. */
+/** Curated YouTube form tutorials (reviewed Dec 2026; playback availability can change). Key = exercise id. */
 object ExerciseVideos {
     val ids: Map<String, String> = mapOf(
-        "bench_press" to "CayG6UYqL8g", "pec_deck" to "-DZXcuPi4vk", "push_up" to "WDIpL0pjun0",
+        "bench_press" to "_FkbD0FhgVE", "pec_deck" to "Qal8fSyj-gk", "push_up" to "WDIpL0pjun0",
         "db_floor_press" to "T0Y3OBF1bNI", "shoulder_press_db" to "8kwDkC8JhdY", "lateral_raise" to "XPPfnSEATJA",
-        "pike_push_up" to "pHR5yG6xBps", "band_lateral_raise" to "gfEyrmxbCbw", "cable_pushdown" to "IBGvZUzoQiQ",
-        "skull_crusher" to "BRidxBmaoX0", "bench_dip" to "WVeZDBhZwLA", "diamond_push_up" to "_6AvEX9-k8E",
-        "lat_pulldown" to "CAwf7n6Luuc", "seated_row" to "GZbfZ033f74", "pull_up" to "gbPURTSxQLY",
-        "db_row" to "pYcpY20QaE8", "face_pull" to "eTCBSFlCJ_s", "barbell_shrug" to "q4x4syK-eXM",
-        "band_pull_apart" to "LoBBo1dtY6I", "prone_ytw" to "ZpZEQ2JCXyc", "back_extension" to "xyV2rF8ismg",
-        "romanian_deadlift" to "Roe2hOnzXf4", "superman" to "LZoWdePF1NQ", "bird_dog" to "-LRjkbEy-qU",
-        "barbell_curl" to "YVkRZyPFSZk", "cable_curl" to "5z4y7QRTx1w", "db_curl" to "93R8V6uvwHc",
-        "band_curl" to "oXAMW-LNX_Q", "wrist_curl" to "sIWcTpfeaPY", "farmer_carry" to "VBobkldqqvk",
-        "dead_hang" to "3CEmHJXbNpc", "towel_wring" to "80sqDog0YJE", "cable_crunch" to "kc0PRn372lo",
-        "hanging_knee_raise" to "dPwg1E_ygjc", "plank" to "mwlp75MS6Rg", "dead_bug" to "bxn9FBrt4-A",
-        "pallof_press" to "osQ9_5A5Lls", "cable_woodchop" to "PCQCwP1Xy0g", "side_plank" to "44ND4bOB-T0",
-        "russian_twist" to "DF0sPfwys_g", "hip_thrust" to "Zp26q4BY5HE", "cable_kickback" to "bVrmtCI00Ys",
-        "glute_bridge" to "wQQ6N5piDG0", "bulgarian_split" to "YFLHDXeekVc", "back_squat" to "irA7MTz96ho",
-        "leg_press" to "cDGOn-yfKJA", "bodyweight_squat" to "ZLJBfYF_oO0", "reverse_lunge" to "-HjB2x75haE",
-        "lying_leg_curl" to "vl5nUdE9mWM", "good_morning" to "nWyx81AfTos", "db_rdl" to "hQgFixeXdZo",
-        "slider_curl" to "AlTI3igOaLw", "standing_calf_machine" to "ucy86plaufg", "seated_calf" to "QCfQyNXEzS8",
-        "step_calf_raise" to "NjkqF6ZR4Ho", "jump_rope" to "FJmRQ5iTXKE",
+        "pike_push_up" to "pHR5yG6xBps", "band_lateral_raise" to "-fjIqkPHz8c", "cable_pushdown" to "wdVXHWTfC18",
+        "skull_crusher" to "4FWMMVhdBg8", "bench_dip" to "WVeZDBhZwLA", "diamond_push_up" to "_6AvEX9-k8E",
+        "lat_pulldown" to "CAwf7n6Luuc", "seated_row" to "GZbfZ033f74", "pull_up" to "9yVGh3XbJ34",
+        "db_row" to "pYcpY20QaE8", "face_pull" to "eTCBSFlCJ_s", "barbell_shrug" to "Vt7VMhnNFTc",
+        "band_pull_apart" to "LoBBo1dtY6I", "prone_ytw" to "Mme_yM6OTJE", "back_extension" to "vQXKCVCDM7Y",
+        "romanian_deadlift" to "ZEnWV4kguKc", "superman" to "9EakJJhONb0", "bird_dog" to "-LRjkbEy-qU",
+        "barbell_curl" to "pQfJR-sSIvA", "cable_curl" to "DGMCpOem03o", "db_curl" to "nBzLCE-dcRQ",
+        "band_curl" to "gK832HdCcFQ", "wrist_curl" to "SqwIBiru46w", "farmer_carry" to "lLAw6fUccKA",
+        "dead_hang" to "3CEmHJXbNpc", "towel_wring" to "80sqDog0YJE", "cable_crunch" to "l_2_6JI78_Q",
+        "hanging_knee_raise" to "l7OroezzX9k", "plank" to "mwlp75MS6Rg", "dead_bug" to "bxn9FBrt4-A",
+        "pallof_press" to "_2xWmYNnFS8", "cable_woodchop" to "PCQCwP1Xy0g", "side_plank" to "44ND4bOB-T0",
+        "russian_twist" to "s0kT80JLCfA", "hip_thrust" to "Zp26q4BY5HE", "cable_kickback" to "bVrmtCI00Ys",
+        "glute_bridge" to "L9KZfxT654Y", "bulgarian_split" to "YFLHDXeekVc", "back_squat" to "ozFEhWwRq04",
+        "leg_press" to "cDGOn-yfKJA", "bodyweight_squat" to "P-yaD24bUE8", "reverse_lunge" to "-Nr6dqEvz3Q",
+        "lying_leg_curl" to "vl5nUdE9mWM", "good_morning" to "RQgJxZ73mF4", "db_rdl" to "hQgFixeXdZo",
+        "slider_curl" to "AlTI3igOaLw", "standing_calf_machine" to "smIfc3JFDDM", "seated_calf" to "ORY-ke6vcgk",
+        "step_calf_raise" to "u97ss74Wd4s", "jump_rope" to "FJmRQ5iTXKE",
     )
 }
 

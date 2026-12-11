@@ -235,6 +235,7 @@ fun FastingScreen(vm: AppVM, padding: PaddingValues) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item { BentoHeader(LocalLang.current.pick("Fasting log", "سجل الصيام"), LocalLang.current.pick("Your recorded sessions", "جلساتك المسجلة")) }
         item {
             AppCard {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -326,6 +327,7 @@ fun FriendsScreen(vm: AppVM, padding: PaddingValues) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item { BentoHeader(LocalLang.current.pick("Friends & coaching", "الأصدقاء والتدريب"), LocalLang.current.pick("Private sharing and connections", "المشاركة الخاصة والتواصل")) }
         item {
             AppCard(color = MaterialTheme.colorScheme.primaryContainer) {
                 Text("🏁 ${tr(S.friendsTitle)}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)

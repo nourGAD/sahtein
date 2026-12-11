@@ -1,100 +1,150 @@
 package com.nourgad.sahtein.ui
 
+import android.graphics.Region
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nourgad.sahtein.domain.Muscle
+import com.nourgad.sahtein.domain.MuscleAnatomy
 import com.nourgad.sahtein.domain.S
+import kotlin.math.min
 
-/** A simple tappable body figure (front and back). Coordinates are in a 200 × 400 box. */
-private data class Region(val muscle: Muscle, val rect: Rect)
-
-private fun r(l: Float, t: Float, rr: Float, b: Float) = Rect(l, t, rr, b)
-
-private val FRONT = listOf(
-    Region(Muscle.SHOULDERS, r(38f, 62f, 68f, 92f)), Region(Muscle.SHOULDERS, r(132f, 62f, 162f, 92f)),
-    Region(Muscle.CHEST, r(70f, 62f, 130f, 108f)),
-    Region(Muscle.BICEPS, r(34f, 94f, 60f, 150f)), Region(Muscle.BICEPS, r(140f, 94f, 166f, 150f)),
-    Region(Muscle.FOREARMS, r(28f, 152f, 56f, 212f)), Region(Muscle.FOREARMS, r(144f, 152f, 172f, 212f)),
-    Region(Muscle.OBLIQUES, r(66f, 110f, 78f, 182f)), Region(Muscle.OBLIQUES, r(122f, 110f, 134f, 182f)),
-    Region(Muscle.ABS, r(80f, 110f, 120f, 182f)),
-    Region(Muscle.QUADS, r(68f, 192f, 98f, 292f)), Region(Muscle.QUADS, r(102f, 192f, 132f, 292f)),
-    Region(Muscle.CALVES, r(72f, 300f, 96f, 384f)), Region(Muscle.CALVES, r(104f, 300f, 128f, 384f)),
-)
-
-private val BACK = listOf(
-    Region(Muscle.UPPER_BACK, r(72f, 56f, 128f, 82f)),
-    Region(Muscle.SHOULDERS, r(38f, 62f, 68f, 92f)), Region(Muscle.SHOULDERS, r(132f, 62f, 162f, 92f)),
-    Region(Muscle.LATS, r(68f, 84f, 132f, 140f)),
-    Region(Muscle.TRICEPS, r(34f, 94f, 60f, 150f)), Region(Muscle.TRICEPS, r(140f, 94f, 166f, 150f)),
-    Region(Muscle.FOREARMS, r(28f, 152f, 56f, 212f)), Region(Muscle.FOREARMS, r(144f, 152f, 172f, 212f)),
-    Region(Muscle.LOWER_BACK, r(78f, 142f, 122f, 182f)),
-    Region(Muscle.GLUTES, r(68f, 184f, 132f, 222f)),
-    Region(Muscle.HAMSTRINGS, r(68f, 224f, 98f, 292f)), Region(Muscle.HAMSTRINGS, r(102f, 224f, 132f, 292f)),
-    Region(Muscle.CALVES, r(72f, 300f, 96f, 384f)), Region(Muscle.CALVES, r(104f, 300f, 128f, 384f)),
-)
+private data class PaintedMuscle(val muscle: Muscle, val path: Path, val hit: Region)
+private fun parsePath(value: String): Path = PathParser().parsePathString(value).toPath()
 
 @Composable
 fun BodyMap(onMuscle: (Muscle) -> Unit, modifier: Modifier = Modifier) {
+    val l = LocalLang.current
+    var selectedName by rememberSaveable { mutableStateOf<String?>(null) }
+    val selected = Muscle.entries.firstOrNull { it.name == selectedName }
     AppCard(modifier) {
-        Text("🧍 ${tr(S.bodyMap)}", fontWeight = FontWeight.SemiBold)
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-            Figure(tr(S.front), FRONT, onMuscle, Modifier.weight(1f))
-            Figure(tr(S.backSide), BACK, onMuscle, Modifier.weight(1f))
+        Text(l.pick("Interactive muscle map", "خريطة العضلات التفاعلية"), style = MaterialTheme.typography.titleLarge)
+        Text(l.pick("Tap a muscle to light it up, then explore exercises.", "اضغط على العضلة عشان تنوّر، وبعدها شوف التمارين."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        MuscleFigures(selected, { selectedName = it.name })
+        // A text alternative for screen readers and for precise selection on small screens.
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Muscle.entries.forEach { muscle ->
+                FilterChip(selected == muscle, onClick = { selectedName = muscle.name }, label = { Text(tr(muscle.label)) })
+            }
+        }
+        if (selected != null) {
+            Text(tr(selected.label), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
+            Text(location(selected), style = MaterialTheme.typography.bodySmall)
+            Spacer(Modifier.height(8.dp))
+            Button(onClick = { onMuscle(selected) }, modifier = Modifier.fillMaxWidth()) {
+                Text(l.pick("View exercises", "شوف تمارين العضلة"))
+            }
         }
     }
 }
 
 @Composable
-private fun Figure(label: String, regions: List<Region>, onMuscle: (Muscle) -> Unit, modifier: Modifier) {
-    val muscleColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-    val skin = MaterialTheme.colorScheme.surfaceVariant
-    val outline = MaterialTheme.colorScheme.outline
+private fun location(muscle: Muscle): String {
+    val l = LocalLang.current
+    return when {
+        MuscleAnatomy.appearsInFront(muscle) && MuscleAnatomy.appearsInBack(muscle) -> l.pick("Front & back view", "من الأمام والخلف")
+        MuscleAnatomy.appearsInFront(muscle) -> l.pick("Front view", "من الأمام")
+        else -> l.pick("Back view", "من الخلف")
+    }
+}
+
+@Composable
+fun MuscleFocusCard(muscle: Muscle) {
+    val l = LocalLang.current
+    AppCard {
+        Text(l.pick("Target muscle", "العضلة المستهدفة"), style = MaterialTheme.typography.labelLarge)
+        Text(tr(muscle.label), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+        Text(location(muscle), style = MaterialTheme.typography.bodySmall)
+        MuscleFigures(muscle, null)
+    }
+}
+
+@Composable
+private fun MuscleFigures(selected: Muscle?, onSelect: ((Muscle) -> Unit)?) {
+    val c = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp).clip(RoundedCornerShape(18.dp)).background(c.surfaceVariant.copy(alpha = .42f)).padding(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Figure(false, selected, onSelect, Modifier.weight(1f))
+        Figure(true, selected, onSelect, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun Figure(back: Boolean, selected: Muscle?, onSelect: ((Muscle) -> Unit)?, modifier: Modifier) {
+    val label = if (back) tr(S.backSide) else tr(S.front)
+    val c = MaterialTheme.colorScheme
+    val dark = bentoDark()
+    val skeletal = if (dark) Color(0xFF56675C) else Color(0xFFCDD9D1)
+    val neutral = if (dark) Color(0xFF819589) else Color(0xFF95AB9D)
+    val edge = if (dark) Color(0xFF3A4A40) else Color(0xFF607C6A)
+    val active = if (dark) Color(0xFFD0FF69) else Color(0xFF0BAE71)
+    val activeEdge = if (dark) Color(0xFFEDFFBC) else Color(0xFF07684E)
+    val strength by animateFloatAsState(if (selected == null) 0f else 1f, tween(240), label = "muscle-highlight")
+    val shapes = remember(back) {
+        (if (back) MuscleAnatomy.back else MuscleAnatomy.front).map {
+            val path = parsePath(it.path)
+            PaintedMuscle(it.muscle, path, Region().apply { setPath(path.asAndroidPath(), Region(0, 0, 200, 400)) })
+        }
+    }
+    val silhouette = remember { parsePath(MuscleAnatomy.silhouette) }
+    val details = remember(back) { (if (back) MuscleAnatomy.backDetails else MuscleAnatomy.frontDetails).map(::parsePath) }
+    val currentSelect by rememberUpdatedState(onSelect)
+    val description = label + if (selected != null && shapes.any { it.muscle == selected }) " · " + tr(selected.label) else ""
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Canvas(
-            Modifier.width(130.dp).aspectRatio(0.5f).pointerInput(regions) {
-                detectTapGestures { pos ->
-                    val sx = 200f / size.width
-                    val sy = 400f / size.height
-                    val p = Offset(pos.x * sx, pos.y * sy)
-                    regions.firstOrNull { it.rect.contains(p) }?.let { onMuscle(it.muscle) }
+        val touch = if (onSelect == null) Modifier else Modifier.pointerInput(shapes) {
+            detectTapGestures { pos ->
+                val x = pos.x * 200f / size.width
+                val y = pos.y * 400f / size.height
+                shapes.firstOrNull { it.hit.contains(min(x, 200f - x).toInt(), y.toInt()) }?.let { currentSelect?.invoke(it.muscle) }
+            }
+        }
+        Canvas(Modifier.widthIn(max = 150.dp).fillMaxWidth().aspectRatio(.5f).semantics { contentDescription = description }.then(touch)) {
+            val k = size.width / 200f
+            withTransform({ scale(k, k, pivot = Offset.Zero) }) {
+                drawPath(silhouette, skeletal)
+                drawPath(silhouette, edge, style = Stroke(1.25f))
+                for (side in 0..1) {
+                    withTransform({ if (side == 1) scale(-1f, 1f, pivot = Offset(100f, 0f)) }) {
+                        shapes.forEach { m ->
+                            val lit = selected == m.muscle
+                            if (lit) drawPath(m.path, active.copy(alpha = .24f * strength), style = Stroke(9f))
+                            drawPath(m.path, if (lit) active else neutral)
+                            drawPath(m.path, if (lit) activeEdge else edge, style = Stroke(if (lit) 2.1f else 1.1f))
+                        }
+                        details.forEach { drawPath(it, edge.copy(alpha = .64f), style = Stroke(.9f)) }
+                    }
+                }
+                if (!back) {
+                    drawLine(edge, Offset(92f, 38f), Offset(95f, 38f), 1f)
+                    drawLine(edge, Offset(105f, 38f), Offset(108f, 38f), 1f)
+                    drawLine(edge, Offset(96f, 49f), Offset(104f, 49f), 1f)
                 }
             }
-        ) {
-            val k = size.width / 200f
-            fun box(rect: Rect, c: Color, radius: Float = 10f) = drawRoundRect(
-                c, Offset(rect.left * k, rect.top * k), Size(rect.width * k, rect.height * k), CornerRadius(radius * k),
-            )
-            // silhouette
-            drawCircle(skin, 22f * k, Offset(100f * k, 32f * k))
-            box(r(62f, 56f, 138f, 186f), skin, 18f)                  // torso
-            box(r(30f, 60f, 64f, 216f), skin, 14f)                   // left arm
-            box(r(136f, 60f, 170f, 216f), skin, 14f)                 // right arm
-            box(r(66f, 184f, 134f, 300f), skin, 14f)                 // thighs
-            box(r(70f, 296f, 130f, 392f), skin, 12f)                 // lower legs
-            drawCircle(outline, 22f * k, Offset(100f * k, 32f * k), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5f))
-            // muscles
-            regions.forEach { box(it.rect, muscleColor, 8f) }
         }
-        Text(label, style = MaterialTheme.typography.labelMedium)
+        Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
     }
 }

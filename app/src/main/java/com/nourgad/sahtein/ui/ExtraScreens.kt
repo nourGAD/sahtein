@@ -83,6 +83,7 @@ fun WaterScreen(vm: AppVM, profile: Profile, padding: PaddingValues) {
     val todayLogs = logs.filter { it.epochDay == today }
     var customTarget by remember(s.waterTargetMl) { mutableStateOf(if (s.waterTargetMl > 0) s.waterTargetMl.toString() else "") }
     LazyColumn(contentPadding = pad(padding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { BentoHeader(LocalLang.current.pick("Hydration", "الترطيب"), LocalLang.current.pick("Your water log", "سجل الماية")) }
         item { WaterCard(todayLogs.sumOf { it.ml }, target, s, onAdd = { vm.addWater(it) }, onOpen = {}) }
         if (todayLogs.isNotEmpty()) item {
             AppCard {
@@ -151,6 +152,7 @@ fun SupplementsScreen(vm: AppVM, padding: PaddingValues) {
     val taken = takenToday(logs, vm.today())
     val lang = LocalLang.current
     LazyColumn(contentPadding = pad(padding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { BentoHeader(LocalLang.current.pick("Supplements", "المكملات"), LocalLang.current.pick("Your supplement log", "سجل المكملات")) }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(tr(S.reminder), Modifier.weight(1f))
@@ -244,6 +246,7 @@ fun MeasurementsScreen(vm: AppVM, padding: PaddingValues) {
     val s = vm.settings.value
 
     LazyColumn(contentPadding = pad(padding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { BentoHeader(LocalLang.current.pick("Measurements", "القياسات"), LocalLang.current.pick("Your measurement history", "سجل القياسات")) }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(tr(S.everyFriday), Modifier.weight(1f))
@@ -316,6 +319,7 @@ fun RecipesScreen(vm: AppVM, padding: PaddingValues, onEdit: (Long) -> Unit) {
     val recipes by vm.recipes.collectAsStateWithLifecycle()
     val items by vm.recipeItems.collectAsStateWithLifecycle()
     LazyColumn(contentPadding = pad(padding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { BentoHeader(LocalLang.current.pick("Recipe studio", "استوديو الوصفات"), LocalLang.current.pick("Create and manage recipes", "صمّم وادِر وصفاتك")) }
         item { Button(onClick = { onEdit(0) }, modifier = Modifier.fillMaxWidth()) { Text("+ ${tr(S.newRecipe)}") } }
         if (recipes.isEmpty()) item { Text(tr(S.noRecipes), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         items(recipes, key = { it.id }) { r ->
@@ -349,6 +353,7 @@ fun RecipeEditor(vm: AppVM, recipeId: Long, padding: PaddingValues, onDone: () -
     var query by remember { mutableStateOf("") }
     val lang = LocalLang.current
     LazyColumn(contentPadding = pad(padding), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { BentoHeader(LocalLang.current.pick("Your recipe", "وصفتك"), LocalLang.current.pick("Ingredients & details", "المكونات والتفاصيل")) }
         item {
             OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text(tr(S.recipeName)) }, singleLine = true)
             Spacer(Modifier.height(8.dp))

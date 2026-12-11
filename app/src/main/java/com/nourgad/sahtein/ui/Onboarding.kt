@@ -93,6 +93,8 @@ fun OnboardingScreen(vm: AppVM, onRequestNotifications: () -> Unit) {
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(20.dp)
         ) {
+            BentoHeader(lang.pick("Welcome to Sahtein", "أهلاً بيك في صحتين"), lang.pick("Your health, your way", "صحتك بطريقتك"))
+            Spacer(Modifier.height(12.dp))
             LinearProgressIndicator(progress = { (step + 1f) / total }, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(20.dp))
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
