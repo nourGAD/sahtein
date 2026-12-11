@@ -180,7 +180,12 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
                     WeekScreen(vm, profile, e.arguments?.getString("start")?.toLongOrNull() ?: vm.today(), padding)
                 }
                 composable("workouts") {
-                    WorkoutsScreen(profile, padding, place, { place = it },
+                    val allSets by vm.sets.collectAsStateWithLifecycle()
+                    val trained = androidx.compose.runtime.remember(allSets) {
+                        val from = vm.today() - 6
+                        allSets.filter { it.epochDay >= from }.mapNotNull { com.nourgad.sahtein.domain.ExerciseDb.byId[it.exerciseId]?.muscle }.toSet()
+                    }
+                    WorkoutsScreen(profile, padding, place, { place = it }, trained = trained,
                         onMuscle = { nav.navigate("muscle/${it.name}/${place.name}") },
                         onPlan = { nav.navigate("plan/$it") },
                         hasActive = vm.activeSets.isNotEmpty(),

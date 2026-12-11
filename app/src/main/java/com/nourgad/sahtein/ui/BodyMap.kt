@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -37,18 +38,24 @@ private data class PaintedMuscle(val muscle: Muscle, val path: Path, val hit: Re
 private fun parsePath(value: String): Path = PathParser().parsePathString(value).toPath()
 
 @Composable
-fun BodyMap(onMuscle: (Muscle) -> Unit, modifier: Modifier = Modifier) {
+fun BodyMap(onMuscle: (Muscle) -> Unit, modifier: Modifier = Modifier, trained: Set<Muscle> = emptySet()) {
     val l = LocalLang.current
     var selectedName by rememberSaveable { mutableStateOf<String?>(null) }
     val selected = Muscle.entries.firstOrNull { it.name == selectedName }
     AppCard(modifier) {
         Text(l.pick("Interactive muscle map", "خريطة العضلات التفاعلية"), style = MaterialTheme.typography.titleLarge)
         Text(l.pick("Tap a muscle to light it up, then explore exercises.", "اضغط على العضلة عشان تنوّر، وبعدها شوف التمارين."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        MuscleFigures(selected, { selectedName = it.name })
+        MuscleFigures(selected, { selectedName = it.name }, trained)
+        if (trained.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = .55f)))
+            Spacer(Modifier.width(8.dp))
+            Text(l.pick("Trained in the last 7 days (${trained.size})", "اتمرنت عليها آخر ٧ أيام (${trained.size})"),
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         // A text alternative for screen readers and for precise selection on small screens.
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Muscle.entries.forEach { muscle ->
-                FilterChip(selected == muscle, onClick = { selectedName = muscle.name }, label = { Text(tr(muscle.label)) })
+                FilterChip(selected == muscle, onClick = { selectedName = muscle.name }, label = { Text((if (muscle in trained) "✓ " else "") + tr(muscle.label)) })
             }
         }
         if (selected != null) {
@@ -84,17 +91,17 @@ fun MuscleFocusCard(muscle: Muscle) {
 }
 
 @Composable
-private fun MuscleFigures(selected: Muscle?, onSelect: ((Muscle) -> Unit)?) {
+private fun MuscleFigures(selected: Muscle?, onSelect: ((Muscle) -> Unit)?, trained: Set<Muscle> = emptySet()) {
     val c = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp).clip(RoundedCornerShape(18.dp)).background(c.surfaceVariant.copy(alpha = .42f)).padding(8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Figure(false, selected, onSelect, Modifier.weight(1f))
-        Figure(true, selected, onSelect, Modifier.weight(1f))
+        Figure(false, selected, onSelect, Modifier.weight(1f), trained)
+        Figure(true, selected, onSelect, Modifier.weight(1f), trained)
     }
 }
 
 @Composable
-private fun Figure(back: Boolean, selected: Muscle?, onSelect: ((Muscle) -> Unit)?, modifier: Modifier) {
+private fun Figure(back: Boolean, selected: Muscle?, onSelect: ((Muscle) -> Unit)?, modifier: Modifier, trained: Set<Muscle> = emptySet()) {
     val label = if (back) tr(S.backSide) else tr(S.front)
     val c = MaterialTheme.colorScheme
     val dark = bentoDark()
@@ -132,7 +139,7 @@ private fun Figure(back: Boolean, selected: Muscle?, onSelect: ((Muscle) -> Unit
                         shapes.forEach { m ->
                             val lit = selected == m.muscle
                             if (lit) drawPath(m.path, active.copy(alpha = .24f * strength), style = Stroke(9f))
-                            drawPath(m.path, if (lit) active else neutral)
+                            drawPath(m.path, when { lit -> active; m.muscle in trained -> active.copy(alpha = .5f).compositeOver(neutral); else -> neutral })
                             drawPath(m.path, if (lit) activeEdge else edge, style = Stroke(if (lit) 2.1f else 1.1f))
                         }
                         details.forEach { drawPath(it, edge.copy(alpha = .64f), style = Stroke(.9f)) }

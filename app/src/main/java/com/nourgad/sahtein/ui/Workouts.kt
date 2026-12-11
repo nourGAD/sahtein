@@ -4,6 +4,8 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -54,26 +56,49 @@ import kotlin.math.roundToInt
 fun WorkoutsScreen(
     profile: Profile, padding: PaddingValues, place: Place, onPlace: (Place) -> Unit,
     onMuscle: (Muscle) -> Unit, onPlan: (String) -> Unit, hasActive: Boolean, onResume: () -> Unit, onCustom: () -> Unit,
+    trained: Set<Muscle> = emptySet(),
 ) {
     val rec = WorkoutPlans.recommended(profile.female, place)
     LazyColumn(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { BentoHeader(LocalLang.current.pick("Training studio", "استوديو التمرين"), LocalLang.current.pick("Plans, muscle anatomy & exercise library", "برامج وخريطة العضلات ومكتبة التمارين"), Icons.Default.FitnessCenter) }
         item { Segmented(listOf(Place.GYM to "🏋️ ${tr(S.gym)}", Place.HOME to "🏠 ${tr(S.home)}"), place, onPlace) }
         if (hasActive) item {
-            Button(onClick = onResume, modifier = Modifier.fillMaxWidth()) { Text("▶ ${tr(S.startWorkout)}") }
-        }
-        item {
-            AppCard(color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.clickable { onPlan(rec.id) }) {
-                Text(tr(S.recommended), style = MaterialTheme.typography.labelLarge)
-                Text(tr(rec.name), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("${rec.perWeek}× / ${LocalLang.current.pick("week", "أسبوع")} · ${rec.days.size} ${LocalLang.current.pick("day types", "أنواع أيام")}")
+            Button(onClick = onResume, modifier = Modifier.fillMaxWidth().height(56.dp), shape = MaterialTheme.shapes.large) {
+                Text("▶  " + LocalLang.current.pick("Resume your workout", "كمّل تمرينك"), style = MaterialTheme.typography.titleMedium)
             }
         }
-        item { OutlinedButton(onClick = onCustom, modifier = Modifier.fillMaxWidth()) { Text(LocalLang.current.pick("Build my own workout", "صمّم تمرينك بنفسك")) } }
-        item { BodyMap(onMuscle = onMuscle) }
+        item {
+            val l = LocalLang.current
+            AppCard(color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.clickable { onPlan(rec.id) }) {
+                Text(tr(S.recommended), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Text(tr(rec.name), style = MaterialTheme.typography.headlineSmall)
+                Text("${rec.perWeek}× / ${l.pick("week", "أسبوع")} · ${rec.days.size} ${l.pick("day types", "أنواع أيام")}",
+                    style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(10.dp))
+                Button(onClick = { onPlan(rec.id) }, modifier = Modifier.fillMaxWidth()) { Text(l.pick("Open plan", "افتح البرنامج")) }
+            }
+        }
+        item {
+            val l = LocalLang.current
+            val c = MaterialTheme.colorScheme
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf(
+                    "${trained.size}/${Muscle.entries.size}" to l.pick("muscles this week", "عضلات الأسبوع"),
+                    "${ExerciseDb.all.count { it.place == place }}" to l.pick("exercises", "تمرين"),
+                    "${WorkoutPlans.all.count { it.place == place }}" to l.pick("programs", "برنامج"),
+                ).forEach { (v, label) ->
+                    Column(Modifier.weight(1f).clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).background(c.surfaceVariant).padding(vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(v, style = MaterialTheme.typography.titleLarge, color = c.primary)
+                        Text(label, style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+        item { BodyMap(onMuscle = onMuscle, trained = trained) }
+        item { OutlinedButton(onClick = onCustom, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(LocalLang.current.pick("Build my own workout", "صمّم تمرينك بنفسك")) } }
         item { SectionTitle(tr(S.plans)) }
         WorkoutPlans.all.filter { it.place == place && it.id != rec.id }.forEach { p ->
             item {
