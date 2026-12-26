@@ -47,7 +47,7 @@ object Units {
     fun label(unit: String, lang: LangCtx) = labels[unit]?.let { lang.t(it) } ?: unit
 }
 
-internal fun u(vararg pairs: Pair<String, Double>): List<Pair<String, Double>> = pairs.toList() + ("g" to 1.0)
+fun u(vararg pairs: Pair<String, Double>): List<Pair<String, Double>> = pairs.toList() + ("g" to 1.0)
 
 object FoodDb {
     private val base: List<Food> = listOf(

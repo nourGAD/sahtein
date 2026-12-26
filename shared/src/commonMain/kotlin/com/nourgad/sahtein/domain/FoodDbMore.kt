@@ -4,7 +4,7 @@ package com.nourgad.sahtein.domain
  * More foods (v0.3). Values per 100 g / 100 ml from USDA FoodData Central for generic items and
  * typical Egyptian recipes for local dishes. To be reviewed by a nutritionist.
  */
-internal object FoodDbMore {
+object FoodDbMore {
     private fun f(
         id: String, en: String, ar: String, kcal: Double, p: Double, c: Double, fat: Double,
         units: List<Pair<String, Double>>, vararg syn: String,

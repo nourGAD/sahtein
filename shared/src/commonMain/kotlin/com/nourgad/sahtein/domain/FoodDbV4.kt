@@ -5,7 +5,7 @@ package com.nourgad.sahtein.domain
  * Values per 100 g / 100 ml. Restaurant items use the chains' published nutrition where available,
  * home dishes use typical Egyptian recipes. To be reviewed by a nutritionist.
  */
-internal object FoodDbV4 {
+object FoodDbV4 {
     private fun f(
         id: String, en: String, ar: String, kcal: Double, p: Double, c: Double, fat: Double,
         units: List<Pair<String, Double>>, vararg syn: String,

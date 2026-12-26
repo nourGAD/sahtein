@@ -1,7 +1,7 @@
 package com.nourgad.sahtein.domain
 
 // Approximate recipe averages, not verified restaurant or clinical nutrition labels.
-internal object FoodDbRegional {
+object FoodDbRegional {
     val items = listOf(
         Food("levant_tabbouleh", "Tabbouleh (est.)", "تبولة (تقديري)", 125.0, 2.0, 12.0, 8.0, u("serving" to 150.0), listOf("tabouleh", "تبوله")),
         Food("levant_fattoush", "Fattoush (est.)", "فتوش (تقديري)", 110.0, 2.0, 12.0, 6.0, u("serving" to 150.0), listOf("fattoosh", "فتّوش")),
