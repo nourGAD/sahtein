@@ -69,6 +69,37 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
           echo "### Sahtein iOS compiled unsigned ✅ (Apple secrets missing)" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Check App Store Connect key
+        if: env.ASC_KEY_P8 != '' && env.APPLE_TEAM_ID != ''
+        run: |
+          set -e
+          python3 -m pip install -q --break-system-packages pyjwt cryptography 2>/dev/null || python3 -m pip install -q pyjwt cryptography
+          python3 - <<'PY'
+          import os, re, time, json, urllib.request, urllib.error, jwt
+          kid = os.environ["ASC_KEY_ID"].strip(); iss = os.environ["ASC_ISSUER_ID"].strip()
+          team = os.environ["APPLE_TEAM_ID"].strip(); p8 = os.environ["ASC_KEY_P8"].strip()
+          ok = True
+          def chk(cond, msg):
+              global ok
+              print(("OK   " if cond else "FAIL ") + msg); ok = ok and cond
+          chk(re.fullmatch(r"[A-Z0-9]{10}", kid) is not None, "ASC_KEY_ID looks like a 10-character key id")
+          chk(re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", iss) is not None, "ASC_ISSUER_ID looks like a UUID")
+          chk(re.fullmatch(r"[A-Z0-9]{10}", team) is not None, "APPLE_TEAM_ID looks like a 10-character team id")
+          chk(p8.startswith("-----BEGIN PRIVATE KEY-----") and p8.endswith("-----END PRIVATE KEY-----"), "ASC_KEY_P8 has BEGIN/END PRIVATE KEY lines")
+          chk(kid != team, "ASC_KEY_ID is different from APPLE_TEAM_ID")
+          if not ok: raise SystemExit("Fix the secrets above, then run again.")
+          tok = jwt.encode({"iss": iss, "iat": int(time.time()), "exp": int(time.time()) + 600, "aud": "appstoreconnect-v1"}, p8, algorithm="ES256", headers={"kid": kid, "typ": "JWT"})
+          req = urllib.request.Request("https://api.appstoreconnect.apple.com/v1/apps?filter[bundleId]=" + os.environ["BUNDLE_ID"], headers={"Authorization": "Bearer " + tok})
+          try:
+              data = json.load(urllib.request.urlopen(req, timeout=30))
+              print("OK   App Store Connect accepted the key; apps with this bundle id:", len(data.get("data", [])))
+              if not data.get("data"): raise SystemExit("No App Store Connect app found for " + os.environ["BUNDLE_ID"])
+          except urllib.error.HTTPError as e:
+              body = e.read().decode()[:400]
+              print("FAIL App Store Connect answered", e.code, body)
+              raise SystemExit("401 = key id / issuer id / p8 do not match, or the key was revoked. 403 = the key's role is too low (use Admin or App Manager).")
+          PY
+
       - name: Archive, sign and upload to App Store Connect
         if: env.ASC_KEY_P8 != '' && env.APPLE_TEAM_ID != ''
         run: |
