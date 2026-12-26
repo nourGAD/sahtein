@@ -102,6 +102,10 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
             req == "fasting" -> nav.navigate("fasting")
             req == "friends" -> nav.navigate("friends")
             req == "health" -> nav.navigate("health")
+            // Deep links from Qetaatak (sahtein://...).
+            req == "calories" -> currentSlot(slots)?.let { nav.navigate("log/${it.id}/${vm.today()}/${defaultTab()}") }
+            req == "workout" -> nav.navigate("workouts") { launchSingleTop = true }
+            req == "plan" -> nav.navigate("plan/${com.nourgad.sahtein.domain.WorkoutPlans.recommended(profile.female, place).id}")
         }
         onOpenHandled()
     }

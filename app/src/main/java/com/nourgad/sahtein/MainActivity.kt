@@ -27,7 +27,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        openRequest.value = intent?.getStringExtra(Alarms.EXTRA_OPEN)
+        openRequest.value = intent?.getStringExtra(Alarms.EXTRA_OPEN) ?: deepLinkRoute(intent)
         setContent {
             SahteinTheme(vm.themeMode.value) {
                 val dark = bentoDark()
@@ -49,8 +49,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** sahtein://calories | workout | plan (e.g. tapped inside Qetaatak). */
+    private fun deepLinkRoute(intent: Intent?): String? {
+        val data = intent?.data ?: return null
+        if (data.scheme != "sahtein") return null
+        return data.host?.takeIf { it in setOf("calories", "workout", "plan") }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        intent.getStringExtra(Alarms.EXTRA_OPEN)?.let { openRequest.value = it }
+        (intent.getStringExtra(Alarms.EXTRA_OPEN) ?: deepLinkRoute(intent))?.let { openRequest.value = it }
     }
 }
