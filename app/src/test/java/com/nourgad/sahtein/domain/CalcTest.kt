@@ -36,13 +36,13 @@ class CalcTest {
     }
 
     @Test fun excessiveTrendDoesNotProduceGoalDate() {
-        val day = today.toEpochDay()
+        val day = today.toEpochDays().toLong()
         val points = listOf(WeighIn(day - 14, 100.0), WeighIn(day - 7, 97.0), WeighIn(day, 94.0))
         assertNull(Goal.forecast(100.0, 94.0, 80.0, points, day, 0.5).eta)
     }
 
     @Test fun futureWeighInsDoNotAffectTrend() {
-        val day = today.toEpochDay()
+        val day = today.toEpochDays().toLong()
         val points = listOf(WeighIn(day - 14, 100.0), WeighIn(day - 7, 99.5), WeighIn(day, 99.0))
         assertEquals(Goal.slopePerDay(points, day)!!, Goal.slopePerDay(points + WeighIn(day + 7, 60.0), day)!!, 1e-9)
     }
