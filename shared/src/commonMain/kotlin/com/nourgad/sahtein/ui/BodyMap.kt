@@ -1,6 +1,5 @@
 package com.nourgad.sahtein.ui
 
-import android.graphics.Region
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -20,7 +19,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.PathParser
@@ -34,7 +33,27 @@ import com.nourgad.sahtein.domain.MuscleAnatomy
 import com.nourgad.sahtein.domain.S
 import kotlin.math.min
 
-private data class PaintedMuscle(val muscle: Muscle, val path: Path, val hit: Region)
+private data class PaintedMuscle(val muscle: Muscle, val path: Path, val hit: List<Offset>)
+
+/** Samples a closed path into a polygon so taps can be hit-tested on every platform. */
+private fun polygonOf(path: Path): List<Offset> {
+    val m = PathMeasure(); m.setPath(path, true)
+    val len = m.length
+    if (len <= 0f) return emptyList()
+    val n = (len / 2f).toInt().coerceIn(24, 400)
+    return List(n) { i -> m.getPosition(len * i / n) }
+}
+
+private fun List<Offset>.contains(x: Float, y: Float): Boolean {
+    var inside = false
+    var j = size - 1
+    for (i in indices) {
+        val a = this[i]; val b = this[j]
+        if ((a.y > y) != (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) inside = !inside
+        j = i
+    }
+    return inside
+}
 private fun parsePath(value: String): Path = PathParser().parsePathString(value).toPath()
 
 @Composable
@@ -114,7 +133,7 @@ private fun Figure(back: Boolean, selected: Muscle?, onSelect: ((Muscle) -> Unit
     val shapes = remember(back) {
         (if (back) MuscleAnatomy.back else MuscleAnatomy.front).map {
             val path = parsePath(it.path)
-            PaintedMuscle(it.muscle, path, Region().apply { setPath(path.asAndroidPath(), Region(0, 0, 200, 400)) })
+            PaintedMuscle(it.muscle, path, polygonOf(path))
         }
     }
     val silhouette = remember { parsePath(MuscleAnatomy.silhouette) }
@@ -126,7 +145,7 @@ private fun Figure(back: Boolean, selected: Muscle?, onSelect: ((Muscle) -> Unit
             detectTapGestures { pos ->
                 val x = pos.x * 200f / size.width
                 val y = pos.y * 400f / size.height
-                shapes.firstOrNull { it.hit.contains(min(x, 200f - x).toInt(), y.toInt()) }?.let { currentSelect?.invoke(it.muscle) }
+                shapes.firstOrNull { it.hit.contains(min(x, 200f - x), y) }?.let { currentSelect?.invoke(it.muscle) }
             }
         }
         Canvas(Modifier.widthIn(max = 150.dp).fillMaxWidth().aspectRatio(.5f).semantics { contentDescription = description }.then(touch)) {

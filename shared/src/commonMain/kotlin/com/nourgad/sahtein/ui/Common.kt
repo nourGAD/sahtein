@@ -49,9 +49,9 @@ val LocalLang = compositionLocalOf { LangCtx(arabic = false, female = false) }
 @Composable
 fun tr(tx: Tx): String = LocalLang.current.t(tx)
 
-fun fmt(d: Double): String = if (d == d.roundToInt().toDouble()) d.roundToInt().toString() else "%.1f".format(d)
+fun fmt(d: Double): String = if (d == d.roundToInt().toDouble()) d.roundToInt().toString() else com.nourgad.sahtein.domain.fmt1(d)
 
-fun minuteLabel(m: Int): String = "%02d:%02d".format(m / 60, m % 60)
+fun minuteLabel(m: Int): String = "${(m / 60).toString().padStart(2, '0')}:${(m % 60).toString().padStart(2, '0')}"
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
@@ -156,7 +156,9 @@ fun VerdictView(v: MealVerdict) {
 fun NumberField(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
     OutlinedTextField(
         value = value,
-        onValueChange = { s -> onChange(s.filter { it.isDigit() || it == '.' }) },
+        // Arabic-Indic digits from Arabic keyboards become 0-9 so the numbers parse.
+        onValueChange = { s -> onChange(s.map { ch -> when (ch) { in '٠'..'٩' -> '0' + (ch - '٠'); in '۰'..'۹' -> '0' + (ch - '۰'); '٫', ',' -> '.'; else -> ch } }
+            .filter { it in '0'..'9' || it == '.' }.joinToString("")) },
         label = { Text(label) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
