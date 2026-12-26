@@ -13,7 +13,8 @@ struct ContentView: View {
 struct ComposeView: UIViewControllerRepresentable {
     var deepLinkHost: String?
     func makeUIViewController(context: Context) -> UIViewController {
-        MainViewController(deepLinkHost: deepLinkHost)
+        // Kotlin top-level functions are exposed to Swift on a <File>Kt class.
+        MainViewControllerKt.MainViewController(deepLinkHost: deepLinkHost)
     }
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
 }
