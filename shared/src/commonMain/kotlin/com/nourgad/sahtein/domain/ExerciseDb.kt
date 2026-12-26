@@ -1,6 +1,5 @@
 package com.nourgad.sahtein.domain
 
-import java.net.URLEncoder
 
 enum class MuscleGroup(val label: Tx) {
     PUSH(Tx("Upper body: push", "الجزء العلوي: دفع")),
@@ -47,11 +46,11 @@ data class Exercise(
         ?: englishSearchUrl()
 
     fun englishSearchUrl(): String =
-        "https://www.youtube.com/results?search_query=" + URLEncoder.encode("${name.en} proper form", "UTF-8")
+        "https://www.youtube.com/results?search_query=" + urlEncode("${name.en} proper form")
 
     /** Arabic explanations: a search, so the user can pick a coach they like. */
     fun arabicSearchUrl(): String =
-        "https://www.youtube.com/results?search_query=" + URLEncoder.encode("طريقة ${name.arM} الصحيحة", "UTF-8")
+        "https://www.youtube.com/results?search_query=" + urlEncode("طريقة ${name.arM} الصحيحة")
 }
 
 /** Curated YouTube form tutorials (reviewed Dec 2026; playback availability can change). Key = exercise id. */

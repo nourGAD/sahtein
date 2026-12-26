@@ -67,15 +67,15 @@ object Motivation {
             f.streak >= 7 -> t("${f.streak}-day streak, keep it alive 🔥", "${f.streak} يوم ورا بعض، كمّل 🔥", "${f.streak} يوم ورا بعض، كمّلي 🔥")
             f.yesterdayOnTarget -> t("Yesterday was on target. Again today? 🎯", "امبارح كان في الهدف. نعيدها النهارده؟ 🎯")
             f.kgDone >= 1.0 -> t(
-                "%.1f kg %s so far 💪".format(f.kgDone, if (f.losing) "down" else "up"),
-                "%.1f كيلو %s لحد دلوقتي 💪".format(f.kgDone, if (f.losing) "نزلتهم" else "زودتهم"),
-                "%.1f كيلو %s لحد دلوقتي 💪".format(f.kgDone, if (f.losing) "نزلتيهم" else "زودتيهم"),
+                "${fmt1(f.kgDone)} kg ${if (f.losing) "down" else "up"} so far 💪",
+                "${fmt1(f.kgDone)} كيلو ${if (f.losing) "نزلتهم" else "زودتهم"} لحد دلوقتي 💪",
+                "${fmt1(f.kgDone)} كيلو ${if (f.losing) "نزلتيهم" else "زودتيهم"} لحد دلوقتي 💪",
             )
             !f.yesterdayLogged -> t("New day, fresh start ☀️", "يوم جديد وبداية جديدة ☀️")
             else -> t("Good morning! Let's make today count ☀️", "صباح الخير! يلا نخلي النهارده يفرق ☀️")
         }
         val left = if (!f.goalReached && f.kgLeft >= 0.5)
-            t(" Only %.1f kg to go.".format(f.kgLeft), " فاضل %.1f كيلو بس.".format(f.kgLeft)) else t("", "")
+            t(" Only ${fmt1(f.kgLeft)} kg to go.", " فاضل ${fmt1(f.kgLeft)} كيلو بس.") else t("", "")
         val body = Tx(
             "${step.en}\n${quote.en}${left.en}",
             "${step.arM}\n${quote.arM}${left.arM}",

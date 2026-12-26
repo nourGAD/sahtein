@@ -1,5 +1,6 @@
 package com.nourgad.sahtein.ui
 
+import kotlinx.datetime.toJavaLocalDate
 import android.app.TimePickerDialog
 import android.content.Context
 import androidx.compose.foundation.clickable
@@ -208,7 +209,7 @@ fun PlanSummary(
         StatRow(tr(S.carbs), "${plan.carbsG} ${tr(S.g)}")
         StatRow(tr(S.fat), "${plan.fatG} ${tr(S.g)}")
         plan.goalDate?.let {
-            StatRow(tr(S.goalDate), it.format(DateTimeFormatter.ofPattern("d MMM yyyy")))
+            StatRow(tr(S.goalDate), it.toJavaLocalDate().format(DateTimeFormatter.ofPattern("d MMM yyyy")))
             StatRow(tr(S.pace), "${"%.2f".format(plan.paceKgWeek)} ${tr(S.kg)}")
         }
     }

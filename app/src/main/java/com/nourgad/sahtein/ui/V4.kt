@@ -1,5 +1,6 @@
 package com.nourgad.sahtein.ui
 
+import kotlinx.datetime.toJavaLocalDate
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -142,7 +143,7 @@ fun GoalCard(profile: Profile, weights: List<WeightEntry>, today: Long) {
         }
         if (!plan.under18) f.eta?.let {
             StatRow(if (f.etaFromTrend) tr(S.goalEta) else tr(S.goalEtaPlan),
-                it.format(DateTimeFormatter.ofPattern("d MMM yyyy")))
+                it.toJavaLocalDate().format(DateTimeFormatter.ofPattern("d MMM yyyy")))
         }
         if (f.trendKgWeek == null) {
             Text(tr(S.goalNeedWeights), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

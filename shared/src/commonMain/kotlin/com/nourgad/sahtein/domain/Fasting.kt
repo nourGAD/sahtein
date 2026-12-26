@@ -52,6 +52,6 @@ object Fasting {
 
     fun format(ms: Long): String {
         val totalMin = ms / 60_000
-        return "%d:%02d".format(totalMin / 60, totalMin % 60)
+        return "${totalMin / 60}:${(totalMin % 60).toString().padStart(2, '0')}"
     }
 }

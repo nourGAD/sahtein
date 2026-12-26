@@ -21,6 +21,10 @@ kotlin {
             implementation(compose.foundation)
             implementation(compose.material3)
             implementation(compose.ui)
+            api("org.jetbrains.kotlinx:kotlinx-datetime:0.6.2")
+        }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
         }
     }
 }

@@ -1,11 +1,11 @@
 package com.nourgad.sahtein.domain
 
-import java.time.LocalDate
+import kotlinx.datetime.LocalDate
 import org.junit.Assert.*
 import org.junit.Test
 
 class CalcTest {
-    private val today = LocalDate.of(2026, 12, 10)
+    private val today = LocalDate(2026, 12, 10)
 
     @Test fun targetNeverFallsBelowFloor() {
         for (female in listOf(true, false)) {

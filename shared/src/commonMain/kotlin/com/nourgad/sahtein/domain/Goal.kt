@@ -1,6 +1,6 @@
 package com.nourgad.sahtein.domain
 
-import java.time.LocalDate
+import kotlinx.datetime.LocalDate
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
@@ -64,11 +64,11 @@ object Goal {
             reached || (losing && trendWeek != null && trendWeek < -0.9) -> { eta = null; fromTrend = false }
             towardGoal -> {
                 val daysLeft = (remaining / abs(slope)).roundToLong().coerceAtMost(3650)
-                eta = LocalDate.ofEpochDay(today + daysLeft); fromTrend = true
+                eta = LocalDate.fromEpochDays((today + daysLeft).toInt()); fromTrend = true
             }
             planPaceKgWeek > 0.01 && losing -> {
                 val daysLeft = (remaining / planPaceKgWeek.coerceAtMost(0.9) * 7).roundToLong().coerceAtMost(3650)
-                eta = LocalDate.ofEpochDay(today + daysLeft); fromTrend = false
+                eta = LocalDate.fromEpochDays((today + daysLeft).toInt()); fromTrend = false
             }
             else -> { eta = null; fromTrend = false }
         }

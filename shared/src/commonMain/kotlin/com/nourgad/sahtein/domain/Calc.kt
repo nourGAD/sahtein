@@ -1,6 +1,8 @@
 package com.nourgad.sahtein.domain
 
-import java.time.LocalDate
+import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -32,7 +34,7 @@ data class Plan(
 object Calc {
     const val KCAL_PER_KG = 7700.0
 
-    fun age(birthYear: Int, today: LocalDate = LocalDate.now()) = today.year - birthYear
+    fun age(birthYear: Int, today: LocalDate = Platform.today()) = today.year - birthYear
 
     /** Mifflin-St Jeor. */
     fun bmr(female: Boolean, kg: Double, cm: Double, age: Int): Double =
@@ -46,7 +48,7 @@ object Calc {
         goalKg: Double,
         activity: Activity,
         paceKgWeek: Double,
-        today: LocalDate = LocalDate.now(),
+        today: LocalDate = Platform.today(),
     ): Plan {
         val age = age(birthYear, today)
         val bmr = bmr(female, weightKg, heightCm, age)
@@ -62,7 +64,7 @@ object Calc {
         // Real pace after the floor is applied
         val realPace = max(0.0, (tdee - target) * 7.0 / KCAL_PER_KG)
         val weeks = if (realPace > 0.01) (weightKg - goalKg) / realPace else null
-        val goalDate = weeks?.let { today.plusDays((it * 7).roundToInt().toLong()) }
+        val goalDate = weeks?.let { today.plus(DatePeriod(days = (it * 7).roundToInt())) }
 
         val protein = 1.8 * min(goalKg, weightKg).coerceAtLeast(40.0)
         val fat = target * 0.28 / 9.0

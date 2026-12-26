@@ -1,6 +1,5 @@
 package com.nourgad.sahtein.domain
 
-import java.util.Locale
 
 /**
  * Tiny bilingual text holder. Arabic has a masculine and a feminine form,
@@ -18,7 +17,7 @@ data class LangCtx(val arabic: Boolean, val female: Boolean) {
     fun pick(en: String, ar: String): String = if (arabic) ar else en
 
     companion object {
-        fun deviceIsArabic(): Boolean = Locale.getDefault().language == "ar"
+        fun deviceIsArabic(): Boolean = Platform.language() == "ar"
     }
 }
 
