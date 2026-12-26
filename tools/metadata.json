@@ -1,0 +1,77 @@
+{
+  "app": {
+    "bundleId": "com.nourgad.sahtein",
+    "primaryCategory": "HEALTH_AND_FITNESS",
+    "secondaryCategory": "LIFESTYLE",
+    "price": {
+      "type": "free",
+      "priceTier": 0
+    },
+    "releaseType": "MANUAL",
+    "ageRating": "4+",
+    "ageRatingNote": "General health and wellness content only; no medical diagnosis, treatment, or disease-management claims. Confirm the final rating in the App Store Connect age-rating questionnaire.",
+    "supportUrl": null,
+    "marketingUrl": null,
+    "privacyPolicyUrl": null,
+    "copyright": null,
+    "sku": null
+  },
+  "localizations": {
+    "ar-SA": {
+      "name": "صحتين: سعرات أكل مصري",
+      "subtitle": "هدف يومي وتمارين ووزن",
+      "promotionalText": "سجّل أكلك المصري بالعربي: كشري وفول وطعمية ومحشي، واعرف سعرات الحصة وهدفك اليومي، مع تمارين بوزن الجسم وتتبع للوزن والمياه.",
+      "keywords": "سعرات,كشري,فول,طعمية,دايت,تخسيس,تمارين,وزن,بروتين,اكل مصري,حاسبة سعرات,صحة",
+      "description": "صحتين يساعدك تعرف سعرات أكلك اليومي، خصوصًا الأكل المصري اللي بتحبه، من غير ما تحرم نفسك أو تعقّد يومك.\n\nدوّر على أكلك بالعربي وسجّله في ثواني: كشري، فول مدمس، طعمية، محشي، ملوخية، حواوشي، شاورما، عيش بلدي وأكلات تانية كتير. كل أكلة ليها حصة معتادة وسعرات وبروتين وكارب ودهون، وتقدر تعدّل الكمية قبل ما تضيفها ليومك.\n\nإيه اللي يقدر صحتين يعمله؟\n• يحسب هدف سعرات يومي وماكروز بناءً على بياناتك ومستوى نشاطك وهدفك.\n• يتابع سعرات النهارده والمتبقي من هدفك وجبة بوجبة.\n• يبحث في أكلات مصرية وعالمية بالعربي أو الإنجليزي ويسجّل الحصة اللي أكلتها.\n• يقترح تمارين بوزن الجسم للمبتدئين والمستويات المختلفة، من غير أجهزة.\n• يساعدك تتابع وزنك وشرب المياه بخطوات صغيرة وثابتة.\n• يشتغل من غير حساب: بياناتك محفوظة على جهازك.\n\nصحتين معمول عشان يخلي الأكل الصحي أقرب لعاداتك الحقيقية، مش عشان يمنعك من أكلك المفضل. اعرف الحصة، وازن يومك، وكمّل.\n\nملحوظة مهمة: قيم السعرات والمغذيات تقديرية وبتختلف حسب المكونات وطريقة التحضير وحجم الحصة الفعلي. صحتين تطبيق صحة عامة ولياقة، ومش بديل عن نصيحة الطبيب أو أخصائي التغذية، ومش مخصص لتشخيص أو علاج أي حالة طبية."
+    },
+    "en-US": {
+      "name": "Sahtein: Egyptian Calories",
+      "subtitle": "Daily goal, workouts, weight",
+      "promotionalText": "Log Egyptian food by name — koshary, foul, ta'meya and mahshi — see calories per portion and your daily goal, plus bodyweight workouts and weight & water tracking.",
+      "keywords": "calories,koshary,foul,falafel,egyptian food,diet,workout,weight,protein,macro,fitness,health",
+      "description": "Sahtein helps you understand the calories in the food you actually eat — especially Egyptian favourites — without giving up the meals you love or making your day complicated.\n\nSearch for food in Arabic or English and log it in seconds: koshary, foul medames, ta'meya (falafel), mahshi, molokhia, hawawshi, shawerma, baladi bread and much more. Every dish shows a typical serving with calories, protein, carbs and fat, and you can adjust the portion before adding it to your day.\n\nWhat Sahtein does:\n• Calculates a daily calorie and macro target from your details, activity level and goal.\n• Tracks today's calories and what is left of your goal, meal by meal.\n• Searches Egyptian and everyday foods in Arabic or English and logs the portion you ate.\n• Suggests bodyweight workouts for beginners and other levels, with no equipment needed.\n• Helps you track your weight and water intake with small, steady steps.\n• Works without an account: your data stays on your device.\n\nSahtein is built around your real habits, not around banning your favourite food. Know the portion, balance your day, and keep going.\n\nImportant note: calorie and nutrition values are estimates and vary with ingredients, preparation and actual portion size. Sahtein is a general health and fitness app. It is not a substitute for advice from a doctor or dietitian and is not intended to diagnose or treat any medical condition."
+    }
+  },
+  "privacy": {
+    "tracking": false,
+    "dataCollected": [],
+    "dataLinkedToUser": [],
+    "dataUsedToTrackUser": [],
+    "summary": "No tracking and no data collection. Profile, food log, workout, weight and water data are stored locally on the device.",
+    "healthKit": "HealthKit is not integrated in the current iOS version, so no HealthKit data is read or written. Revisit App Privacy answers before any future HealthKit release."
+  },
+  "appReview": {
+    "demoAccountRequired": false,
+    "notes": "No account or demo credentials are required. All features are available immediately after entering basic profile details (age, height, weight, activity level and goal) during onboarding; any sample values can be used. The app provides general wellness information only: calorie and nutrition values are estimates, and the app does not diagnose or treat medical conditions. HealthKit is not integrated in this iOS version. User data is stored locally on the device; the app does not track users."
+  },
+  "screenshots": {
+    "iphone": {
+      "size": "1320x2868",
+      "ar-SA": [
+        "ar/01.png",
+        "ar/02.png",
+        "ar/03.png"
+      ],
+      "en-US": [
+        "en/01.png",
+        "en/02.png",
+        "en/03.png",
+        "en/04.png"
+      ]
+    },
+    "ipad": {
+      "size": "2064x2752",
+      "ar-SA": [
+        "ar-ipad/01.png",
+        "ar-ipad/02.png",
+        "ar-ipad/03.png"
+      ],
+      "en-US": [
+        "en-ipad/01.png",
+        "en-ipad/02.png",
+        "en-ipad/03.png",
+        "en-ipad/04.png"
+      ]
+    }
+  }
+}
