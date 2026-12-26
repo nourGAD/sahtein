@@ -10,6 +10,8 @@ expect object Platform {
     fun todayEpochDay(): Long
     /** Two-letter language code of the phone, e.g. "ar" or "en". */
     fun language(): String
+    /** Hour of the day (0-23) in the phone's time zone. */
+    fun hourNow(): Int
 }
 
 fun Platform.today(): LocalDate = LocalDate.fromEpochDays(todayEpochDay().toInt())

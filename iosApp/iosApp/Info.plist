@@ -24,6 +24,10 @@
 	<true/>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>صحتين بيستخدم الكاميرا عشان تصوّر أكلك ونحسب سعراته. Sahtein uses the camera to photograph your meal and estimate its calories.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>صحتين بيفتح صورك عشان تختار صورة أكلك ونحسب سعراته. Sahtein opens your photos so you can pick a meal photo to estimate its calories.</string>
 	<key>CFBundleDisplayName</key>
 	<string>صحتين</string>
 	<key>CFBundleLocalizations</key>

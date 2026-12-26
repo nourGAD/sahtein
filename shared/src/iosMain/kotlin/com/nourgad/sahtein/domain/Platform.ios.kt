@@ -10,11 +10,14 @@ import platform.Foundation.preferredLanguages
 import platform.Foundation.timeIntervalSince1970
 
 actual object Platform {
-    actual fun todayEpochDay(): Long {
+    private fun localSeconds(): Double {
         val now = NSDate()
-        val local = now.timeIntervalSince1970 + NSTimeZone.localTimeZone.secondsFromGMTForDate(now).toDouble()
-        return kotlin.math.floor(local / 86400.0).toLong()
+        return now.timeIntervalSince1970 + NSTimeZone.localTimeZone.secondsFromGMTForDate(now).toDouble()
     }
+
+    actual fun todayEpochDay(): Long = kotlin.math.floor(localSeconds() / 86400.0).toLong()
+
+    actual fun hourNow(): Int = (localSeconds().mod(86400.0) / 3600.0).toInt()
 
     actual fun language(): String =
         (NSLocale.preferredLanguages.firstOrNull() as? String)?.substringBefore('-')

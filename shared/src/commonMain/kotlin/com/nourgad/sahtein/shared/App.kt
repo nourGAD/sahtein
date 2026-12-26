@@ -18,6 +18,8 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.lazy.itemsIndexed
+import kotlinx.coroutines.launch
 import com.nourgad.sahtein.domain.Activity
 import com.nourgad.sahtein.domain.Calc
 import com.nourgad.sahtein.domain.Exercise
@@ -60,16 +62,25 @@ private data class Profile(
     }
 }
 
-private data class LogEntry(val foodId: String, val unit: String, val qty: Double, val day: Long) {
-    val food get() = FoodDb.all.firstOrNull { it.id == foodId }
-    fun grams() = food?.gramsFor(unit, qty) ?: 0.0
-    fun kcal() = (food?.kcal ?: 0.0) * grams() / 100.0
-    fun p() = (food?.p ?: 0.0) * grams() / 100.0
-    fun c() = (food?.c ?: 0.0) * grams() / 100.0
-    fun f() = (food?.f ?: 0.0) * grams() / 100.0
-    fun encode() = "$foodId,$unit,$qty,$day"
+/** One logged food, with its nutrition stored so AI results and database foods are treated the same. */
+private data class LogEntry(
+    val nameEn: String, val nameAr: String, val detail: String,
+    val kcal: Double, val p: Double, val c: Double, val f: Double, val day: Long,
+) {
+    fun name(l: LangCtx) = if (l.arabic) nameAr.ifBlank { nameEn } else nameEn.ifBlank { nameAr }
+    fun encode() = listOf(nameEn, nameAr, detail, kcal, p, c, f, day).joinToString(FS)
     companion object {
-        fun decode(s: String) = try { s.split(",").let { LogEntry(it[0], it[1], it[2].toDouble(), it[3].toLong()) } } catch (_: Exception) { null }
+        const val FS = "\u001F"
+        const val RS = "\u001E"
+        fun fromFood(food: Food, unit: String, qty: Double, l: LangCtx, day: Long): LogEntry {
+            val g = food.gramsFor(unit, qty)
+            return LogEntry(food.en, food.ar, "${fmt(qty)} ${Units.label(unit, l)}", food.kcal * g / 100, food.p * g / 100, food.c * g / 100, food.f * g / 100, day)
+        }
+        fun fromAi(i: AiItem, day: Long) = LogEntry(i.nameEn, i.nameAr, "${i.grams.roundToInt()} g", i.kcal, i.protein, i.carbs, i.fat, day)
+        fun decode(s: String): LogEntry? = try {
+            val x = s.split(FS)
+            LogEntry(x[0], x[1], x[2], x[3].toDouble(), x[4].toDouble(), x[5].toDouble(), x[6].toDouble(), x[7].toLong())
+        } catch (_: Exception) { null }
     }
 }
 
@@ -81,10 +92,11 @@ fun SahteinApp(initialTab: Tab = Tab.TODAY) {
     var theme by remember { mutableStateOf(store.get("theme") ?: "system") }
     var profile by remember { mutableStateOf(Profile.decode(store.get("profile"))) }
     var tab by remember { mutableStateOf(initialTab) }
-    var log by remember { mutableStateOf(store.get("log").orEmpty().split(";").mapNotNull(LogEntry::decode)) }
+    var log by remember { mutableStateOf(store.get("log2").orEmpty().split(LogEntry.RS).mapNotNull(LogEntry::decode)) }
     val today = Platform.todayEpochDay()
-    fun saveLog(l: List<LogEntry>) { log = l.filter { it.day > today - 60 }; store.put("log", log.joinToString(";") { it.encode() }) }
+    fun saveLog(l: List<LogEntry>) { log = l.filter { it.day > today - 60 }; store.put("log2", log.joinToString(LogEntry.RS) { it.encode() }) }
     val lang = LangCtx(arabic, female)
+    val ai = remember { AiApi(store) }
     val focus = LocalFocusManager.current
 
     CompositionLocalProvider(
@@ -129,9 +141,9 @@ fun SahteinApp(initialTab: Tab = Tab.TODAY) {
                         Box(Modifier.padding(pad)) {
                             when (tab) {
                                 Tab.TODAY -> TodayScreen(plan, log.filter { it.day == today }, { tab = Tab.FOOD }) { e -> saveLog(log - e) }
-                                Tab.FOOD -> FoodScreen { e -> saveLog(log + e.copy(day = today)); tab = Tab.TODAY }
+                                Tab.FOOD -> FoodScreen(ai, today) { added -> saveLog(log + added); tab = Tab.TODAY }
                                 Tab.WORKOUTS -> WorkoutsScreen()
-                                Tab.PLAN -> PlanScreen(p, plan) { profile = null; store.remove("profile") }
+                                Tab.PLAN -> PlanScreen(p, plan, store) { profile = null; store.remove("profile") }
                             }
                         }
                     }
@@ -188,27 +200,26 @@ private fun Onboarding(arabic: Boolean, female: Boolean, onLang: (Boolean) -> Un
 @Composable
 private fun TodayScreen(plan: Plan, entries: List<LogEntry>, onAdd: () -> Unit, onRemove: (LogEntry) -> Unit) {
     val l = LocalLang.current
-    val kcal = entries.sumOf { it.kcal() }.roundToInt()
+    val kcal = entries.sumOf { it.kcal }.roundToInt()
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { BentoHeader(tr(S.hello), l.pick("Your target today: ${plan.targetKcal} kcal", "هدفك النهارده: ${plan.targetKcal} سعرة")) }
         item {
             AppCard {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CalorieRing(kcal, plan.targetKcal) }
                 Spacer(Modifier.height(12.dp))
-                MacroBar(l.pick("Protein", "بروتين"), entries.sumOf { it.p() }, plan.proteinG, Blue)
-                MacroBar(l.pick("Carbs", "كارب"), entries.sumOf { it.c() }, plan.carbsG, Amber)
-                MacroBar(l.pick("Fat", "دهون"), entries.sumOf { it.f() }, plan.fatG, Purple)
+                MacroBar(l.pick("Protein", "بروتين"), entries.sumOf { it.p }, plan.proteinG, Blue)
+                MacroBar(l.pick("Carbs", "كارب"), entries.sumOf { it.c }, plan.carbsG, Amber)
+                MacroBar(l.pick("Fat", "دهون"), entries.sumOf { it.f }, plan.fatG, Purple)
             }
         }
         item { Button(onClick = onAdd, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("+ " + l.pick("Log food", "سجّل أكل")) } }
         if (entries.isNotEmpty()) item { SectionTitle(l.pick("Today's food", "أكل النهارده")) }
         items(entries) { e ->
-            val food = e.food ?: return@items
             AppCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(food.name(l), fontWeight = FontWeight.SemiBold)
-                        Text("${fmt(e.qty)} ${Units.label(e.unit, l)} · ${e.kcal().roundToInt()} ${l.pick("kcal", "سعرة")}",
+                        Text(e.name(l), fontWeight = FontWeight.SemiBold)
+                        Text("${e.detail} · ${e.kcal.roundToInt()} ${l.pick("kcal", "سعرة")}",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     IconButton(onClick = { onRemove(e) }) { Icon(Icons.Default.Delete, l.pick("Remove", "امسح")) }
@@ -219,7 +230,7 @@ private fun TodayScreen(plan: Plan, entries: List<LogEntry>, onAdd: () -> Unit, 
 }
 
 @Composable
-private fun FoodScreen(onAdd: (LogEntry) -> Unit) {
+private fun FoodScreen(ai: AiApi, today: Long, onAdd: (List<LogEntry>) -> Unit) {
     val l = LocalLang.current
     var q by remember { mutableStateOf("") }
     var picked by remember { mutableStateOf<Food?>(null) }
@@ -230,6 +241,7 @@ private fun FoodScreen(onAdd: (LogEntry) -> Unit) {
             placeholder = { Text(l.pick("Search ${FoodDb.all.size} foods… e.g. foul, koshary", "دوّر في ${FoodDb.all.size} أكلة… مثلاً فول، كشري")) })
         Spacer(Modifier.height(8.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (q.isBlank()) item { AiLogCard(ai) { items -> onAdd(items.map { LogEntry.fromAi(it, today) }) } }
             items(results, key = { it.id }) { f ->
                 AppCard(Modifier.clickable { picked = f }) {
                     Text(f.name(l), fontWeight = FontWeight.SemiBold)
@@ -259,7 +271,7 @@ private fun FoodScreen(onAdd: (LogEntry) -> Unit) {
                         color = MaterialTheme.colorScheme.primary)
                 }
             },
-            confirmButton = { Button(enabled = qn > 0, onClick = { onAdd(LogEntry(f.id, unit, qn, 0)); picked = null }) { Text(l.pick("Add", "ضيف")) } },
+            confirmButton = { Button(enabled = qn > 0, onClick = { onAdd(listOf(LogEntry.fromFood(f, unit, qn, l, today))); picked = null }) { Text(l.pick("Add", "ضيف")) } },
             dismissButton = { TextButton(onClick = { picked = null }) { Text(l.pick("Cancel", "إلغاء")) } },
         )
     }
@@ -301,7 +313,7 @@ private fun WorkoutsScreen() {
 }
 
 @Composable
-private fun PlanScreen(p: Profile, plan: Plan, onReset: () -> Unit) {
+private fun PlanScreen(p: Profile, plan: Plan, store: LocalStore, onReset: () -> Unit) {
     val l = LocalLang.current
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
@@ -327,6 +339,158 @@ private fun PlanScreen(p: Profile, plan: Plan, onReset: () -> Unit) {
                 StatRow(l.pick("Activity", "الحركة"), l.t(p.activity.label))
             }
         }
+        item { RemindersCard(store) }
         item { OutlinedButton(onClick = onReset, modifier = Modifier.fillMaxWidth()) { Text(l.pick("Edit my details", "عدّل بياناتي")) } }
+    }
+}
+
+private fun mealNow(): String {
+    val h = Platform.hourNow()
+    return when (h) { in 4..10 -> "breakfast"; in 11..16 -> "lunch"; in 17..22 -> "dinner"; else -> "snack" }
+}
+
+@Composable
+private fun AiLogCard(ai: AiApi, onAdd: (List<AiItem>) -> Unit) {
+    val l = LocalLang.current
+    val scope = rememberCoroutineScope()
+    var text by remember { mutableStateOf("") }
+    var photo by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var answer by remember { mutableStateOf<AiAnswer?>(null) }
+    var items by remember { mutableStateOf<List<AiItem>>(emptyList()) }
+    val chosen = remember { mutableStateMapOf<String, String>() }
+    val meal = remember { mealNow() }
+    val picker = rememberPhotoPicker { if (it != null) { photo = it; message = null } }
+
+    fun handle(r: AiResult) {
+        busy = false
+        when (r) {
+            is AiResult.Ok -> { answer = r.answer; items = r.answer.items; chosen.clear()
+                if (r.answer.items.isEmpty() && r.answer.questions.isEmpty()) message = l.pick("Couldn't recognise food. Try describing it.", "ماقدرناش نعرف الأكل. جرّب توصفه بالكلام.") }
+            is AiResult.Resting -> message = l.pick("AI is resting for today (${r.quota.used}/${r.quota.limit}). Search the list below and come back tomorrow.", "الذكاء خلص استخدامه النهارده (${r.quota.used}/${r.quota.limit}). دوّر في القايمة وارجع بكرة.")
+            AiResult.Busy -> message = l.pick("AI is busy right now, try again in a minute.", "الذكاء مشغول دلوقتي، جرّب كمان دقيقة.")
+            AiResult.Offline -> message = l.pick("Can't reach AI. Check your internet.", "مش قادرين نوصل للذكاء. اتأكد من النت.")
+        }
+    }
+
+    AppCard(color = MaterialTheme.colorScheme.primaryContainer) {
+        Text("✨ " + l.pick("Log with AI", "سجّل بالذكاء الاصطناعي"), style = MaterialTheme.typography.titleMedium)
+        Text(l.pick("Snap your plate or describe it, e.g. \"plate of koshary and a tea with 2 sugars\". Use the keyboard mic to speak.",
+            "صوّر طبقك أو اكتب اللي أكلته، مثلاً \"طبق كشري وكوباية شاي بمعلقتين سكر\". ولو عايز تتكلم دوس المايك اللي في الكيبورد."),
+            style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), minLines = 2,
+            placeholder = { Text(l.pick("What did you eat?", "أكلت إيه؟")) })
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (picker.cameraAvailable) OutlinedButton(onClick = { picker.pick(true) }) { Icon(Icons.Default.PhotoCamera, null) }
+            OutlinedButton(onClick = { picker.pick(false) }) { Icon(Icons.Default.Image, null) }
+            if (photo != null) AssistChip(onClick = { photo = null }, label = { Text(l.pick("Photo ✓  ✕", "الصورة ✓  ✕")) })
+            Spacer(Modifier.weight(1f))
+            Button(enabled = !busy && (photo != null || text.trim().length >= 3), onClick = {
+                busy = true; message = null; answer = null
+                scope.launch { handle(photo?.let { ai.analyzePhoto(it, text.trim(), meal) } ?: ai.analyzeText(text.trim(), meal)) }
+            }) { Text(if (busy) l.pick("Thinking…", "بيفكر…") else l.pick("Analyze", "حلّل")) }
+        }
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+        message?.let { Text(it, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.error) }
+
+        answer?.let { a ->
+            Spacer(Modifier.height(10.dp))
+            a.questions.forEach { q ->
+                Text(if (l.arabic) q.ar else q.en, fontWeight = FontWeight.SemiBold)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    q.options.take(3).forEach { o ->
+                        FilterChip(chosen[q.id] == o.en, onClick = { chosen[q.id] = o.en }, label = { Text(if (l.arabic) o.ar else o.en) })
+                    }
+                }
+            }
+            if (a.questions.isNotEmpty()) {
+                OutlinedButton(enabled = !busy && chosen.isNotEmpty(), onClick = {
+                    busy = true; message = null
+                    val answers = a.questions.mapNotNull { q -> chosen[q.id]?.let { q.en to it } }
+                    scope.launch { handle(ai.refine(a.session, photo, text.trim(), meal, items, answers)) }
+                }) { Text(l.pick("Update with my answers", "حدّث بإجاباتي")) }
+            }
+            itemsColumn(items, l) { i, g -> items = items.toMutableList().also { it[i] = it[i].withGrams(g) } }
+            val note = if (l.arabic) a.noteAr else a.noteEn
+            if (note.isNotBlank()) Text(note, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
+            if (items.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Button(onClick = { onAdd(items); answer = null; items = emptyList(); text = ""; photo = null }, modifier = Modifier.fillMaxWidth()) {
+                    Text(l.pick("Add ${items.sumOf { it.kcal }.roundToInt()} kcal to today", "ضيف ${items.sumOf { it.kcal }.roundToInt()} سعرة للنهارده"))
+                }
+            }
+            Text(l.pick("AI used today: ${a.quota.used}/${a.quota.limit}", "استخدام الذكاء النهارده: ${a.quota.used}/${a.quota.limit}"),
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun itemsColumn(items: List<AiItem>, l: LangCtx, onGrams: (Int, Double) -> Unit) {
+    items.forEachIndexed { i, it ->
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(if (l.arabic) it.nameAr.ifBlank { it.nameEn } else it.nameEn, fontWeight = FontWeight.SemiBold)
+                Text("${it.kcal.roundToInt()} ${l.pick("kcal", "سعرة")} · P ${it.protein.roundToInt()} · C ${it.carbs.roundToInt()} · F ${it.fat.roundToInt()}",
+                    style = MaterialTheme.typography.bodySmall)
+            }
+            IconButton(onClick = { onGrams(i, (it.grams - 25).coerceAtLeast(5.0)) }) { Text("−", style = MaterialTheme.typography.titleLarge) }
+            Text("${it.grams.roundToInt()} ${l.pick("g", "جم")}")
+            IconButton(onClick = { onGrams(i, it.grams + 25) }) { Text("+", style = MaterialTheme.typography.titleLarge) }
+        }
+    }
+}
+
+private val defaultReminders = listOf(
+    Triple("breakfast", 9 * 60, Pair("Breakfast time 🍳", "وقت الفطار 🍳")),
+    Triple("lunch", 15 * 60, Pair("Lunch time 🍲", "وقت الغدا 🍲")),
+    Triple("dinner", 20 * 60 + 30, Pair("Dinner time 🥗", "وقت العشا 🥗")),
+)
+
+@Composable
+private fun RemindersCard(store: LocalStore) {
+    val l = LocalLang.current
+    var on by remember { mutableStateOf(store.get("rem_on") == "1") }
+    var water by remember { mutableStateOf(store.get("rem_water") != "0") }
+    val times = remember { mutableStateMapOf<String, Int>().apply { defaultReminders.forEach { (id, m, _) -> put(id, store.get("rem_$id")?.toIntOrNull() ?: m) } } }
+    var status by remember { mutableStateOf<String?>(null) }
+
+    fun apply() {
+        store.put("rem_on", if (on) "1" else "0"); store.put("rem_water", if (water) "1" else "0")
+        times.forEach { (k, v) -> store.put("rem_$k", "$v") }
+        if (!on) { Reminders.cancelAll(); status = null; return }
+        val list = defaultReminders.map { (id, _, t) ->
+            val m = times[id] ?: 0
+            Reminder(id, m / 60, m % 60, if (l.arabic) t.second else t.first, l.pick("Log your meal in Sahtein so you stay on plan.", "سجّل وجبتك في صحتين عشان تفضل ماشي على الخطة."))
+        } + if (water) (10..22 step 2).map { h -> Reminder("water$h", h, 0, l.pick("Water break 💧", "اشرب ماية 💧"), l.pick("A glass of water now keeps you going.", "كوباية ماية دلوقتي هتفرق معاك.")) } else emptyList()
+        Reminders.schedule(list) { ok ->
+            status = if (ok) null else l.pick("Notifications are off for Sahtein. Turn them on in Settings › Sahtein › Notifications.", "الإشعارات مقفولة لصحتين. افتحها من الإعدادات › صحتين › الإشعارات.")
+            if (!ok) { on = false; store.put("rem_on", "0") }
+        }
+    }
+
+    AppCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("⏰ " + l.pick("Meal & water reminders", "تذكير الوجبات والماية"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Switch(on, onCheckedChange = { on = it; apply() })
+        }
+        if (on) {
+            defaultReminders.forEach { (id, _, t) ->
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                    Text(if (l.arabic) t.second else t.first, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { times[id] = ((times[id] ?: 0) - 30).mod(24 * 60); apply() }) { Text("−", style = MaterialTheme.typography.titleLarge) }
+                    Text(minuteLabel(times[id] ?: 0), fontWeight = FontWeight.SemiBold)
+                    IconButton(onClick = { times[id] = ((times[id] ?: 0) + 30).mod(24 * 60); apply() }) { Text("+", style = MaterialTheme.typography.titleLarge) }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                Text(l.pick("Water every 2 hours (10:00–22:00)", "ماية كل ساعتين (١٠ الصبح لـ ١٠ بالليل)"), modifier = Modifier.weight(1f))
+                Switch(water, onCheckedChange = { water = it; apply() })
+            }
+        }
+        status?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
     }
 }

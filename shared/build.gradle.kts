@@ -23,6 +23,15 @@ kotlin {
             implementation(compose.ui)
             implementation(compose.materialIconsExtended)
             api("org.jetbrains.kotlinx:kotlinx-datetime:0.6.2")
+            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+            implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
+            implementation("io.ktor:ktor-client-core:3.2.3")
+        }
+        iosMain.dependencies {
+            implementation("io.ktor:ktor-client-darwin:3.2.3")
+        }
+        androidMain.dependencies {
+            implementation("io.ktor:ktor-client-okhttp:3.2.3")
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
