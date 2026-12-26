@@ -7,4 +7,4 @@ import platform.UIKit.UIViewController
  *  with the deep-link host (calories/workout/plan) or null. Kept in its own
  *  file so the Swift-visible facade class name stays MainViewControllerKt. */
 fun MainViewController(deepLinkHost: String?): UIViewController =
-    ComposeUIViewController { SahteinApp(tabForDeepLink(deepLinkHost)) }
+    ComposeUIViewController(configure = { enforceStrictPlistSanityCheck = false }) { SahteinApp(tabForDeepLink(deepLinkHost)) }
