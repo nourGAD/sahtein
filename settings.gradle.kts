@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "Sahtein"
 include(":app")
+include(":shared")
