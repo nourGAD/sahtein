@@ -58,7 +58,7 @@ object Motivation {
     )
 
     fun forDay(epochDay: Long, f: MotivationFacts): MotivationMessage {
-        val i = Math.floorMod(epochDay, 997L).toInt()
+        val i = epochDay.mod(997L).toInt()
         val step = steps[i % steps.size]
         val quote = quotes[(i * 7) % quotes.size]
         val title: Tx = when {
