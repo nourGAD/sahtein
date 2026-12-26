@@ -15,14 +15,24 @@ let r=await req('GET',`/apps?filter[bundleId]=com.nourgad.sahtein`);
 const app=r.j.data[0]; console.log('APP',app.id,app.attributes.name);
 r=await req('GET',`/builds?filter[app]=${app.id}&sort=-uploadedDate&limit=5&include=preReleaseVersion`);
 for(const b of r.j.data) console.log('BUILD',b.id,b.attributes.version,b.attributes.processingState,b.attributes.uploadedDate);
-const build=r.j.data.find(b=>b.attributes.processingState==='VALID')||r.j.data[0];
+const build=r.j.data.find(b=>b.attributes.version==='13'&&b.attributes.processingState==='VALID')||r.j.data.find(b=>b.attributes.processingState==='VALID')||r.j.data[0];
 const pre=(r.j.included||[]).find(x=>x.id===build.relationships.preReleaseVersion.data.id);
 const verStr=pre.attributes.version; console.log('LATEST BUILD',build.attributes.version,'VERSION',verStr);
 r=await req('GET',`/apps/${app.id}/appStoreVersions?filter[platform]=IOS&limit=10`);
-let ver=r.j.data.find(v=>v.attributes.versionString===verStr);
+for(const v of (r.j.data||[])) console.log('EXISTING VERSION',v.id,v.attributes.versionString,v.attributes.appStoreState);
+const EDITABLE=['PREPARE_FOR_SUBMISSION','DEVELOPER_REJECTED','REJECTED','METADATA_REJECTED','INVALID_BINARY'];
+let ver=(r.j.data||[]).find(v=>v.attributes.versionString===verStr&&EDITABLE.includes(v.attributes.appStoreState))
+  ||(r.j.data||[]).find(v=>EDITABLE.includes(v.attributes.appStoreState))
+  ||(r.j.data||[]).find(v=>v.attributes.versionString===verStr);
 if(!ver){r=await req('POST','/appStoreVersions',{data:{type:'appStoreVersions',attributes:{platform:'IOS',versionString:verStr,releaseType:'MANUAL'},relationships:{app:{data:{type:'apps',id:app.id}}}}});ver=r.j.data;}
-console.log('VERSION ID',ver.id,ver.attributes.appStoreState);
-await req('PATCH',`/appStoreVersions/${ver.id}/relationships/build`,{data:{type:'builds',id:build.id}});
+if(!ver){console.log('::notice::SUBMIT RESULT no editable version found');process.exit(1);}
+if(ver.attributes.versionString!==verStr||ver.attributes.releaseType!=='MANUAL'){
+  const pr=await req('PATCH',`/appStoreVersions/${ver.id}`,{data:{type:'appStoreVersions',id:ver.id,attributes:{versionString:verStr,releaseType:'MANUAL'}}});
+  console.log('VERSION PATCH',pr.s);
+  if(pr.j.data) ver=pr.j.data;
+}
+console.log('VERSION ID',ver.id,ver.attributes.versionString,ver.attributes.appStoreState);
+const br=await req('PATCH',`/appStoreVersions/${ver.id}/relationships/build`,{data:{type:'builds',id:build.id}});console.log('BUILD LINK',br.s,'build',build.attributes.version);
 // version localizations
 r=await req('GET',`/appStoreVersions/${ver.id}/appStoreVersionLocalizations?limit=20`);
 for(const [locale,L] of Object.entries(meta.localizations)){
