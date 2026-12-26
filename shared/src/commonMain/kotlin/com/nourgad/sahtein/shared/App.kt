@@ -102,11 +102,12 @@ fun SahteinApp(initialTab: Tab = Tab.TODAY) {
                     }
                 } else {
                     val plan = remember(p) { p.plan() }
+                    val darkNow = bentoDarkFor(theme)
                     Scaffold(
                         topBar = {
                             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(lang.pick("Sahtein", "صحتين"), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
-                                IconButton(onClick = { theme = if (bentoDarkFor(theme)) "light" else "dark"; store.put("theme", theme) }) {
+                                IconButton(onClick = { theme = if (darkNow) "light" else "dark"; store.put("theme", theme) }) {
                                     Icon(Icons.Default.DarkMode, lang.pick("Theme", "الشكل"))
                                 }
                                 TextButton(onClick = { arabic = !arabic; store.put("lang", if (arabic) "ar" else "en") }) { Text(if (arabic) "EN" else "عربي") }
