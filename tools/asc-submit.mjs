@@ -56,10 +56,18 @@ for(const [locale,L] of Object.entries(meta.localizations)){
   else await req('POST','/appInfoLocalizations',{data:{type:'appInfoLocalizations',attributes:{locale,...attrs},relationships:{appInfo:{data:{type:'appInfos',id:info.id}}}}});
   console.log('ILOC',locale,'done');
 }
-// age rating declaration: all none
+// age rating declaration: complete explicit set (nulls in GET must be answered;
+// never send deprecated ageRatingOverride together with ageRatingOverrideV2)
 r=await req('GET',`/appInfos/${info.id}/ageRatingDeclaration`);
-if(r.j.data){const id=r.j.data.id;const a={};for(const k of Object.keys(r.j.data.attributes)){if(typeof r.j.data.attributes[k]==='string')a[k]='NONE';if(typeof r.j.data.attributes[k]==='boolean')a[k]=false;}
-  const rr=await req('PATCH',`/ageRatingDeclarations/${id}`,{data:{type:'ageRatingDeclarations',id,attributes:a}});console.log('AGE',rr.s);}
+if(r.j.data){const id=r.j.data.id;const cur=r.j.data.attributes||{};
+  const freq=['alcoholTobaccoOrDrugUseOrReferences','contests','gamblingSimulated','gunsOrOtherWeapons','horrorOrFearThemes','matureOrSuggestiveThemes','medicalOrTreatmentInformation','profanityOrCrudeHumor','sexualContentGraphicAndNudity','sexualContentOrNudity','violenceCartoonOrFantasy','violenceRealistic','violenceRealisticProlongedGraphicOrSadistic'];
+  const bools={advertising:false,ageAssurance:false,gambling:false,healthOrWellnessTopics:true,lootBox:false,messagingAndChat:false,parentalControls:false,socialMedia:false,socialMediaAgeRestricted:false,unrestrictedWebAccess:false,userGeneratedContent:false};
+  const a={};
+  for(const k of freq) a[k]='NONE';
+  Object.assign(a,bools);
+  for(const k of ['datingAndRelationships','sharedLocation']) if(k in cur) a[k]=false;
+  a.ageRatingOverrideV2='NONE';
+  const rr=await req('PATCH',`/ageRatingDeclarations/${id}`,{data:{type:'ageRatingDeclarations',id,attributes:a}});console.log('::notice::AGE',rr.s,JSON.stringify(rr.j).slice(0,1500).replaceAll('%','%25'));}
 // review detail
 r=await req('GET',`/appStoreVersions/${ver.id}/appStoreReviewDetail`);
 const rdAttrs={contactFirstName:'Nour',contactLastName:'Gad',contactPhone:'+201111200148',contactEmail:'nour0gad@gmail.com',demoAccountRequired:false,notes:meta.review.notes};
@@ -112,12 +120,19 @@ if(!sub){
   }
 }
 if(sub){
-  const already=sub.relationships?.appStoreVersionForReview?.data?.id===ver.id;
-  if(!already){
-    let ir=await req('POST','/reviewSubmissionItems',{data:{type:'reviewSubmissionItems',relationships:{reviewSubmission:{data:{type:'reviewSubmissions',id:sub.id}},appStoreVersion:{data:{type:'appStoreVersions',id:ver.id}}}}});
-    console.log('ITEM ADD VERSION',ver.attributes.versionString,ir.s,JSON.stringify(ir.j).slice(0,4000));
-  } else console.log('ITEM ALREADY PRESENT version',ver.attributes.versionString);
-  let sr2=await req('PATCH',`/reviewSubmissions/${sub.id}`,{data:{type:'reviewSubmissions',id:sub.id,attributes:{submitted:true}}});
-  console.log('::notice::SUBMIT RESULT',sr2.s,JSON.stringify(sr2.j).slice(0,4000));
+  let ir=await req('GET',`/reviewSubmissions/${sub.id}/items?limit=20`);
+  const hasVersion=(ir.j.data||[]).some(it=>it.relationships?.appStoreVersion?.data?.id===ver.id);
+  console.log('::notice::ITEMS existing',(ir.j.data||[]).length,'hasVersion',hasVersion,JSON.stringify(ir.j).slice(0,800).replaceAll('%','%25'));
+  let itemOk=hasVersion;
+  if(!hasVersion){
+    ir=await req('POST','/reviewSubmissionItems',{data:{type:'reviewSubmissionItems',relationships:{reviewSubmission:{data:{type:'reviewSubmissions',id:sub.id}},appStoreVersion:{data:{type:'appStoreVersions',id:ver.id}}}}});
+    console.log('::notice::ITEM',ir.s,JSON.stringify(ir.j).slice(0,2500).replaceAll('%','%25'));
+    itemOk=!!ir.j.data;
+  }
+  if(!itemOk){console.log('::notice::SUBMIT RESULT version item failed, not submitted');}
+  else{
+    let sr2=await req('PATCH',`/reviewSubmissions/${sub.id}`,{data:{type:'reviewSubmissions',id:sub.id,attributes:{submitted:true}}});
+    console.log('::notice::SUBMIT RESULT',sr2.s,sr2.j.data?.attributes?.state||'',JSON.stringify(sr2.j).slice(0,3000));
+  }
 } else console.log('::notice::SUBMIT RESULT no submission available');
 console.log('DONE');
