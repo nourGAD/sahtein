@@ -8,6 +8,7 @@ import kotlinx.cinterop.useContents
 import platform.CoreGraphics.CGRectMake
 import platform.CoreGraphics.CGSizeMake
 import platform.Foundation.NSDateComponents
+import platform.Foundation.base64EncodedStringWithOptions
 import platform.UIKit.*
 import platform.UserNotifications.*
 import platform.darwin.NSObject
