@@ -8,7 +8,7 @@ const unsigned=`${b64u({alg:'ES256',kid,typ:'JWT'})}.${b64u({iss,iat:now,exp:now
 const sig=crypto.sign('sha256',Buffer.from(unsigned),{key:p8,dsaEncoding:'ieee-p1363'}).toString('base64url');
 const H={Authorization:`Bearer ${unsigned}.${sig}`,'Content-Type':'application/json'};
 const API='https://api.appstoreconnect.apple.com/v1';
-async function req(m,path,body){const r=await fetch(API+path,{method:m,headers:H,body:body?JSON.stringify(body):undefined});const t=await r.text();let j;try{j=JSON.parse(t)}catch{j={raw:t}} if(!r.ok){console.log('ERR',m,path,r.status,JSON.stringify(j).slice(0,800));} return {s:r.status,j};}
+async function req(m,path,body){const r=await fetch(API+path,{method:m,headers:H,body:body?JSON.stringify(body):undefined});const t=await r.text();let j;try{j=JSON.parse(t)}catch{j={raw:t}} if(!r.ok){console.log('ERR',m,path,r.status,JSON.stringify(j).slice(0,4000));} return {s:r.status,j};}
 const meta=JSON.parse(fs.readFileSync('tools/metadata.json','utf8'));
 const PRIV='https://nourgad.github.io/sahtein-privacy/';
 let r=await req('GET',`/apps?filter[bundleId]=com.nourgad.sahtein`);
@@ -32,6 +32,7 @@ if(ver.attributes.versionString!==verStr||ver.attributes.releaseType!=='MANUAL')
   if(pr.j.data) ver=pr.j.data;
 }
 console.log('VERSION ID',ver.id,ver.attributes.versionString,ver.attributes.appStoreState);
+if(!ver.attributes.copyright){const cr=await req('PATCH',`/appStoreVersions/${ver.id}`,{data:{type:'appStoreVersions',id:ver.id,attributes:{copyright:'2026 Nour Gad'}}});console.log('COPYRIGHT PATCH',cr.s);}
 const br=await req('PATCH',`/appStoreVersions/${ver.id}/relationships/build`,{data:{type:'builds',id:build.id}});console.log('BUILD LINK',br.s,'build',build.attributes.version);
 // version localizations
 r=await req('GET',`/appStoreVersions/${ver.id}/appStoreVersionLocalizations?limit=20`);
@@ -94,14 +95,29 @@ for(const [locale,dirs] of [['ar-SA',{APP_IPHONE_67:'ar',APP_IPAD_PRO_3GEN_129:'
     console.log('::notice::SET RESULT',locale,type,'count',(er.j.data||[]).length,(er.j.data||[]).map(s=>`${s.attributes.fileName}:${s.attributes.assetDeliveryState?.state}`).join(' '));
   }
 }
-// submit
-r=await req('POST','/reviewSubmissions',{data:{type:'reviewSubmissions',attributes:{platform:'IOS'},relationships:{app:{data:{type:'apps',id:app.id}}}}});
-console.log('SUBMISSION CREATE',r.s,JSON.stringify(r.j).slice(0,500));
-if(r.j.data){
-  const sub=r.j.data;
-  let ir=await req('POST','/reviewSubmissionItems',{data:{type:'reviewSubmissionItems',relationships:{reviewSubmission:{data:{type:'reviewSubmissions',id:sub.id}},appStoreVersion:{data:{type:'appStoreVersions',id:ver.id}}}}});
-  console.log('ITEM',ir.s,JSON.stringify(ir.j).slice(0,800));
-  let sr2=await req('PATCH',`/reviewSubmissions/${sub.id}`,{data:{type:'reviewSubmissions',id:sub.id,attributes:{submitted:true}}});
-  console.log('::notice::SUBMIT RESULT',sr2.s,JSON.stringify(sr2.j).slice(0,1000));
+// submit: reuse an existing draft submission if present, add version 0.8.0 as an item, then submit
+r=await req('GET',`/apps/${app.id}/reviewSubmissions?filter[platform]=IOS&include=appStoreVersionForReview,items&limit=20`);
+let sub=null;
+for(const x of (r.j.data||[])){console.log('EXISTING SUBMISSION',x.id,x.attributes.state,x.relationships?.appStoreVersionForReview?.data?.id||'-');}
+sub=(r.j.data||[]).find(x=>x.attributes.state==='READY_FOR_REVIEW'&&x.relationships?.appStoreVersionForReview?.data?.id===ver.id)
+  ||(r.j.data||[]).find(x=>x.attributes.state==='READY_FOR_REVIEW');
+if(!sub){
+  r=await req('POST','/reviewSubmissions',{data:{type:'reviewSubmissions',attributes:{platform:'IOS'},relationships:{app:{data:{type:'apps',id:app.id}}}}});
+  console.log('SUBMISSION CREATE',r.s,JSON.stringify(r.j).slice(0,1000));
+  sub=r.j.data;
+  if(!sub){ // a draft may already exist (409): re-fetch and reuse it
+    r=await req('GET',`/apps/${app.id}/reviewSubmissions?filter[platform]=IOS&include=appStoreVersionForReview,items&limit=20`);
+    sub=(r.j.data||[]).find(x=>x.attributes.state==='READY_FOR_REVIEW');
+    console.log('SUBMISSION REUSED AFTER 409',sub?.id);
+  }
 }
+if(sub){
+  const already=sub.relationships?.appStoreVersionForReview?.data?.id===ver.id;
+  if(!already){
+    let ir=await req('POST','/reviewSubmissionItems',{data:{type:'reviewSubmissionItems',relationships:{reviewSubmission:{data:{type:'reviewSubmissions',id:sub.id}},appStoreVersion:{data:{type:'appStoreVersions',id:ver.id}}}}});
+    console.log('ITEM ADD VERSION',ver.attributes.versionString,ir.s,JSON.stringify(ir.j).slice(0,4000));
+  } else console.log('ITEM ALREADY PRESENT version',ver.attributes.versionString);
+  let sr2=await req('PATCH',`/reviewSubmissions/${sub.id}`,{data:{type:'reviewSubmissions',id:sub.id,attributes:{submitted:true}}});
+  console.log('::notice::SUBMIT RESULT',sr2.s,JSON.stringify(sr2.j).slice(0,4000));
+} else console.log('::notice::SUBMIT RESULT no submission available');
 console.log('DONE');
