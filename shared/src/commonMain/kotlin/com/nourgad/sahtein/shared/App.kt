@@ -38,7 +38,7 @@ import com.nourgad.sahtein.domain.today
 import com.nourgad.sahtein.ui.*
 import kotlin.math.roundToInt
 
-enum class Tab { TODAY, FOOD, WORKOUTS, PLAN }
+enum class Tab { TODAY, FOOD, WORKOUTS, FRIENDS, PLAN }
 
 /** Deep-link hosts from the Qetaatak card: sahtein://calories|workout|plan */
 fun tabForDeepLink(host: String?): Tab = when (host) {
@@ -48,7 +48,7 @@ fun tabForDeepLink(host: String?): Tab = when (host) {
 }
 
 /** What the user told us at setup. Stored as one line in LocalStore. */
-private data class Profile(
+internal data class Profile(
     val female: Boolean, val birthYear: Int, val heightCm: Double,
     val weightKg: Double, val goalKg: Double, val activity: Activity, val pace: Double = 0.5,
 ) {
@@ -63,7 +63,7 @@ private data class Profile(
 }
 
 /** One logged food, with its nutrition stored so AI results and database foods are treated the same. */
-private data class LogEntry(
+internal data class LogEntry(
     val nameEn: String, val nameAr: String, val detail: String,
     val kcal: Double, val p: Double, val c: Double, val f: Double, val day: Long,
 ) {
@@ -97,6 +97,17 @@ fun SahteinApp(initialTab: Tab = Tab.TODAY) {
     fun saveLog(l: List<LogEntry>) { log = l.filter { it.day > today - 60 }; store.put("log2", log.joinToString(LogEntry.RS) { it.encode() }) }
     val lang = LangCtx(arabic, female)
     val ai = remember { AiApi(store) }
+    val friendsApi = remember { FriendsApi(ai) }
+    val saved = remember { Saved(store) }
+    var restoreTick by remember { mutableStateOf(0) }
+    fun reloadAll() {
+        arabic = store.get("lang")?.let { it == "ar" } ?: arabic
+        female = store.get("female") == "1"
+        theme = store.get("theme") ?: theme
+        profile = Profile.decode(store.get("profile"))
+        log = store.get("log2").orEmpty().split(LogEntry.RS).mapNotNull(LogEntry::decode)
+        restoreTick++
+    }
     val focus = LocalFocusManager.current
 
     CompositionLocalProvider(
@@ -131,6 +142,7 @@ fun SahteinApp(initialTab: Tab = Tab.TODAY) {
                                     Triple(Tab.TODAY, Icons.Default.Home, lang.pick("Today", "النهارده")),
                                     Triple(Tab.FOOD, Icons.Default.Restaurant, lang.pick("Food", "الأكل")),
                                     Triple(Tab.WORKOUTS, Icons.Default.FitnessCenter, lang.pick("Workouts", "التمارين")),
+                                    Triple(Tab.FRIENDS, Icons.Default.EmojiEvents, lang.pick("Friends", "الأصحاب")),
                                     Triple(Tab.PLAN, Icons.Default.Person, lang.pick("My plan", "خطتي")),
                                 ).forEach { (t, icon, label) ->
                                     NavigationBarItem(selected = tab == t, onClick = { tab = t }, icon = { Icon(icon, null) }, label = { Text(label) })
@@ -138,14 +150,15 @@ fun SahteinApp(initialTab: Tab = Tab.TODAY) {
                             }
                         },
                     ) { pad ->
-                        Box(Modifier.padding(pad)) {
+                        Box(Modifier.padding(pad)) { key(restoreTick) {
                             when (tab) {
-                                Tab.TODAY -> TodayScreen(plan, log.filter { it.day == today }, { tab = Tab.FOOD }) { e -> saveLog(log - e) }
+                                Tab.TODAY -> TodayScreen(p, plan, today, log, saved, store, { tab = Tab.FOOD }) { e -> saveLog(log - e) }
                                 Tab.FOOD -> FoodScreen(ai, today) { added -> saveLog(log + added); tab = Tab.TODAY }
-                                Tab.WORKOUTS -> WorkoutsScreen()
-                                Tab.PLAN -> PlanScreen(p, plan, store) { profile = null; store.remove("profile") }
+                                Tab.WORKOUTS -> WorkoutsScreen(saved, today)
+                                Tab.FRIENDS -> FriendsScreen(friendsApi, store, today, log, plan, saved)
+                                Tab.PLAN -> PlanScreen(p, plan, store, today, { reloadAll() }) { profile = null; store.remove("profile") }
                             }
-                        }
+                        } }
                     }
                 }
             }
@@ -198,8 +211,13 @@ private fun Onboarding(arabic: Boolean, female: Boolean, onLang: (Boolean) -> Un
 }
 
 @Composable
-private fun TodayScreen(plan: Plan, entries: List<LogEntry>, onAdd: () -> Unit, onRemove: (LogEntry) -> Unit) {
+private fun TodayScreen(
+    profile: Profile, plan: Plan, today: Long, all: List<LogEntry>, saved: Saved, store: LocalStore,
+    onAdd: () -> Unit, onRemove: (LogEntry) -> Unit,
+) {
     val l = LocalLang.current
+    val entries = all.filter { it.day == today }
+    var currentKg by remember { mutableStateOf(saved.weights().lastOrNull()?.kg ?: profile.weightKg) }
     val kcal = entries.sumOf { it.kcal }.roundToInt()
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { BentoHeader(tr(S.hello), l.pick("Your target today: ${plan.targetKcal} kcal", "هدفك النهارده: ${plan.targetKcal} سعرة")) }
@@ -213,6 +231,11 @@ private fun TodayScreen(plan: Plan, entries: List<LogEntry>, onAdd: () -> Unit, 
             }
         }
         item { Button(onClick = onAdd, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("+ " + l.pick("Log food", "سجّل أكل")) } }
+        item { MotivationCard(today, all, plan, profile.weightKg, currentKg, profile.goalKg) }
+        item { WaterCard(saved, today) }
+        item { WeightGoalCard(saved, today, profile.weightKg, profile.goalKg, plan) { currentKg = it } }
+        item { FastingCard(store) }
+        item { ReportsCard(today, all, plan, saved) }
         if (entries.isNotEmpty()) item { SectionTitle(l.pick("Today's food", "أكل النهارده")) }
         items(entries) { e ->
             AppCard {
@@ -278,14 +301,16 @@ private fun FoodScreen(ai: AiApi, today: Long, onAdd: (List<LogEntry>) -> Unit) 
 }
 
 @Composable
-private fun WorkoutsScreen() {
+private fun WorkoutsScreen(saved: Saved, today: Long) {
     val l = LocalLang.current
+    var doneToday by remember { mutableStateOf(saved.workouts(today)) }
     val uri = LocalUriHandler.current
     var place by remember { mutableStateOf(Place.GYM) }
     var muscle by remember { mutableStateOf<Muscle?>(null) }
     var open by remember { mutableStateOf<Exercise?>(null) }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Segmented(listOf(Place.GYM to "🏋️ " + tr(S.gym), Place.HOME to "🏠 " + tr(S.home)), place, { place = it }) }
+        if (doneToday > 0) item { Text(l.pick("✅ $doneToday exercises done today", "✅ خلصت $doneToday تمرين النهارده"), color = MaterialTheme.colorScheme.primary) }
         item { BodyMap(onMuscle = { muscle = it }) }
         muscle?.let { m ->
             item { SectionTitle(tr(m.label)) }
@@ -305,6 +330,9 @@ private fun WorkoutsScreen() {
                             Button(onClick = { runCatching { uri.openUri(e.youtubeUrl()) } }) { Text("▶ " + l.pick("Video", "فيديو")) }
                             OutlinedButton(onClick = { runCatching { uri.openUri(e.arabicSearchUrl()) } }) { Text(l.pick("Arabic videos", "شرح بالعربي")) }
                         }
+                        FilledTonalButton(onClick = { saved.addWorkout(today); doneToday = saved.workouts(today); open = null }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                            Text("✓ " + l.pick("Done", "خلصته"))
+                        }
                     }
                 }
             }
@@ -313,7 +341,7 @@ private fun WorkoutsScreen() {
 }
 
 @Composable
-private fun PlanScreen(p: Profile, plan: Plan, store: LocalStore, onReset: () -> Unit) {
+private fun PlanScreen(p: Profile, plan: Plan, store: LocalStore, today: Long, onRestored: () -> Unit, onReset: () -> Unit) {
     val l = LocalLang.current
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
@@ -340,6 +368,7 @@ private fun PlanScreen(p: Profile, plan: Plan, store: LocalStore, onReset: () ->
             }
         }
         item { RemindersCard(store) }
+        item { BackupCard(store, today, onRestored) }
         item { OutlinedButton(onClick = onReset, modifier = Modifier.fillMaxWidth()) { Text(l.pick("Edit my details", "عدّل بياناتي")) } }
     }
 }

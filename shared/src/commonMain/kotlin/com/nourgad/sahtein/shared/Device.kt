@@ -19,3 +19,15 @@ expect object Reminders {
     fun schedule(items: List<Reminder>, onResult: (granted: Boolean) -> Unit)
     fun cancelAll()
 }
+
+/** Opens the system share sheet (WhatsApp, Mail, Notes, Print, Save to Files…). */
+expect fun shareText(text: String)
+
+/** Shares a small text file, e.g. a backup. */
+expect fun shareFile(fileName: String, content: String)
+
+/** Lets the user pick a text file (e.g. a backup) and returns its contents, or null. */
+interface FilePicker { fun pick() }
+
+@Composable
+expect fun rememberFilePicker(onText: (String?) -> Unit): FilePicker

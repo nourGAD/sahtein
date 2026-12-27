@@ -16,3 +16,9 @@ actual object Reminders {
     actual fun schedule(items: List<Reminder>, onResult: (granted: Boolean) -> Unit) = onResult(false)
     actual fun cancelAll() {}
 }
+
+actual fun shareText(text: String) {}
+actual fun shareFile(fileName: String, content: String) {}
+
+@Composable
+actual fun rememberFilePicker(onText: (String?) -> Unit): FilePicker = remember { object : FilePicker { override fun pick() = onText(null) } }

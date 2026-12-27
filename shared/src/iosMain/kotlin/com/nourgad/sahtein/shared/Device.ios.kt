@@ -9,6 +9,15 @@ import platform.CoreGraphics.CGRectMake
 import platform.CoreGraphics.CGSizeMake
 import platform.Foundation.NSDateComponents
 import platform.Foundation.base64EncodedStringWithOptions
+import platform.Foundation.NSString
+import platform.Foundation.NSURL
+import platform.Foundation.NSUTF8StringEncoding
+import platform.Foundation.NSTemporaryDirectory
+import platform.Foundation.create
+import platform.Foundation.stringWithContentsOfURL
+import platform.Foundation.writeToURL
+import platform.UniformTypeIdentifiers.UTTypeJSON
+import platform.UniformTypeIdentifiers.UTTypePlainText
 import platform.UIKit.*
 import platform.UserNotifications.*
 import platform.darwin.NSObject
@@ -95,6 +104,50 @@ actual object Reminders {
         center.getPendingNotificationRequestsWithCompletionHandler { list ->
             val ids = list.orEmpty().mapNotNull { (it as? UNNotificationRequest)?.identifier }.filter { it.startsWith(PREFIX) }
             center.removePendingNotificationRequestsWithIdentifiers(ids)
+        }
+    }
+}
+
+private fun presentShare(items: List<Any>) {
+    val top = topController() ?: return
+    val vc = UIActivityViewController(activityItems = items, applicationActivities = null)
+    vc.popoverPresentationController?.sourceView = top.view
+    top.presentViewController(vc, true, null)
+}
+
+actual fun shareText(text: String) = presentShare(listOf(text))
+
+@OptIn(ExperimentalForeignApi::class)
+actual fun shareFile(fileName: String, content: String) {
+    val url = NSURL.fileURLWithPath(NSTemporaryDirectory() + fileName)
+    val ok = (content as NSString).writeToURL(url, true, NSUTF8StringEncoding, null)
+    presentShare(listOf(if (ok) url else content))
+}
+
+private class DocDelegate(val onText: (String?) -> Unit) : NSObject(), UIDocumentPickerDelegateProtocol {
+    @OptIn(ExperimentalForeignApi::class)
+    override fun documentPicker(controller: UIDocumentPickerViewController, didPickDocumentsAtURLs: List<*>) {
+        val url = didPickDocumentsAtURLs.firstOrNull() as? NSURL
+        val access = url?.startAccessingSecurityScopedResource() ?: false
+        val text = url?.let { NSString.stringWithContentsOfURL(it, NSUTF8StringEncoding, null) }
+        if (access) url?.stopAccessingSecurityScopedResource()
+        onText(text)
+    }
+
+    override fun documentPickerWasCancelled(controller: UIDocumentPickerViewController) = onText(null)
+}
+
+@Composable
+actual fun rememberFilePicker(onText: (String?) -> Unit): FilePicker {
+    val callback = rememberUpdatedState(onText)
+    return remember {
+        object : FilePicker {
+            private val delegate = DocDelegate { callback.value(it) }
+            override fun pick() {
+                val picker = UIDocumentPickerViewController(forOpeningContentTypes = listOf(UTTypeJSON, UTTypePlainText), asCopy = true)
+                picker.delegate = delegate
+                topController()?.presentViewController(picker, true, null)
+            }
         }
     }
 }

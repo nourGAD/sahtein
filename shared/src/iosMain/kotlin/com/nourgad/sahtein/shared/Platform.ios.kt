@@ -7,4 +7,6 @@ actual class LocalStore {
     actual fun get(key: String): String? = defaults.stringForKey("sahtein.$key")
     actual fun put(key: String, value: String) { defaults.setObject(value, "sahtein.$key") }
     actual fun remove(key: String) { defaults.removeObjectForKey("sahtein.$key") }
+    actual fun keys(): List<String> =
+        defaults.dictionaryRepresentation().keys.mapNotNull { (it as? String)?.takeIf { k -> k.startsWith("sahtein.") }?.removePrefix("sahtein.") }
 }
