@@ -163,6 +163,11 @@ object Prefs {
         }
     }
 
+    // ---------------- Ramadan mode ----------------
+    fun ramadanOn(c: Context): Boolean = sp(c).getBoolean("ramadanOn", false)
+    fun ramadanCity(c: Context): String = sp(c).getString("ramadanCity", "cairo") ?: "cairo"
+    fun setRamadan(c: Context, on: Boolean, city: String) = sp(c).edit().putBoolean("ramadanOn", on).putString("ramadanCity", city).apply()
+
     // ---------------- intermittent fasting ----------------
     /** When the current fast started (millis), or 0 when not fasting. */
     fun fastStartedAt(c: Context): Long = sp(c).getLong("fastStartedAt", 0)

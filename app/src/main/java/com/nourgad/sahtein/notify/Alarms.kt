@@ -1,5 +1,9 @@
 package com.nourgad.sahtein.notify
 
+import com.nourgad.sahtein.domain.FastDay
+import com.nourgad.sahtein.domain.Platform
+import com.nourgad.sahtein.domain.Ramadan
+import com.nourgad.sahtein.domain.clockLabel
 import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationChannel
@@ -58,6 +62,8 @@ object Alarms {
     const val MOTIVATE = "motivate"
     const val FAST_END = "fast_end"
     const val FAST_START = "fast_start"
+    const val SUHOOR = "suhoor"
+    const val IFTAR = "iftar"
 
     private const val SUMMARY_CODE = 900_000
     private const val WATER_CODE = 910_001
@@ -68,6 +74,8 @@ object Alarms {
     private const val MOTIVATE_CODE = 910_005
     private const val FAST_END_CODE = 910_006
     private const val FAST_START_CODE = 910_007
+    private const val SUHOOR_CODE = 910_008
+    private const val IFTAR_CODE = 910_009
 
     const val NOTIF_WATER = 5001
     const val NOTIF_TIP = 5002
@@ -75,6 +83,7 @@ object Alarms {
     const val NOTIF_SUPP_BASE = 6000
     const val NOTIF_MOTIVATE = 5004
     const val NOTIF_FAST = 5005
+    const val NOTIF_RAMADAN = 5006
 
     fun createChannel(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -135,14 +144,21 @@ object Alarms {
         val am = context.getSystemService(AlarmManager::class.java)
         val s = Prefs.settings(context)
 
+        val ramadan = Prefs.ramadanOn(context)
         for (slot in dao.slotsNow()) {
             val pi = pending(context, code(slot.id, 1), MEAL, slot.id)
-            if (slot.reminderOn) setAt(context, nextAt(slot.minuteOfDay - slot.remindBefore), pi) else am.cancel(pi)
+            // In Ramadan mode the suhoor/iftar reminders replace the daytime meal reminders.
+            if (slot.reminderOn && !ramadan) setAt(context, nextAt(slot.minuteOfDay - slot.remindBefore), pi) else am.cancel(pi)
         }
+        scheduleRamadan(context)
         setAt(context, nextAt(profile.summaryMinute), pending(context, SUMMARY_CODE, SUMMARY, 0))
 
         val water = pending(context, WATER_CODE, WATER, 0)
-        if (s.waterOn) {
+        if (s.waterOn && ramadan) {
+            // Water between iftar and suhoor: every 75 minutes after Maghrib, four times.
+            val t = ramadanTimes(context, todayEpoch())
+            nextOf((1..4).map { t.maghrib + it * 75 })?.let { setAt(context, it, water) }
+        } else if (s.waterOn) {
             nextOf(waterSchedule(s, waterTarget(s, profile.currentWeight)))?.let { setAt(context, it, water) }
         } else am.cancel(water)
 
@@ -161,6 +177,28 @@ object Alarms {
         if (s.motivationOn) setAt(context, nextAt(s.motivationMinute), motivate) else am.cancel(motivate)
 
         scheduleFasting(context)
+    }
+
+    fun ramadanTimes(context: Context, day: Long) = Ramadan.times(day, Ramadan.city(Prefs.ramadanCity(context)), Platform.utcOffsetMinutes())
+
+    /** Next suhoor (45 min before Fajr) and iftar (Maghrib) reminders, computed for the day they fall on. */
+    fun scheduleRamadan(context: Context) {
+        val am = context.getSystemService(AlarmManager::class.java)
+        val suhoor = pending(context, SUHOOR_CODE, SUHOOR, 0)
+        val iftar = pending(context, IFTAR_CODE, IFTAR, 0)
+        if (!Prefs.ramadanOn(context)) { am.cancel(suhoor); am.cancel(iftar); return }
+        val now = System.currentTimeMillis()
+        fun nextFor(pick: (FastDay) -> Int): Long {
+            val today = todayEpoch()
+            for (d in today..today + 2) {
+                val at = java.time.LocalDate.ofEpochDay(d).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() +
+                    pick(ramadanTimes(context, d)) * 60_000L
+                if (at > now + 30_000) return at
+            }
+            return now + 86_400_000L
+        }
+        setAt(context, nextFor { it.suhoorReminder }, suhoor)
+        setAt(context, nextFor { it.maghrib }, iftar)
     }
 
     /** "Fast goal reached" while fasting, otherwise the daily "start your fast" reminder. */
@@ -210,6 +248,8 @@ object Alarms {
         am.cancel(pending(context, MOTIVATE_CODE, MOTIVATE, 0))
         am.cancel(pending(context, FAST_END_CODE, FAST_END, 0))
         am.cancel(pending(context, FAST_START_CODE, FAST_START, 0))
+        am.cancel(pending(context, SUHOOR_CODE, SUHOOR, 0))
+        am.cancel(pending(context, IFTAR_CODE, IFTAR, 0))
     }
 
     fun canNotify(context: Context): Boolean =
@@ -369,6 +409,17 @@ class MealAlarmReceiver : BroadcastReceiver() {
                 if (s.fastingOn && Prefs.fastStartedAt(context) > 0) {
                     notify(context, Alarms.NOTIF_FAST, lang.t(S.fastDoneTitle), lang.t(S.fastDoneBody), "fasting", Alarms.CHANNEL_WATER)
                 }
+            }
+            Alarms.SUHOOR, Alarms.IFTAR -> {
+                if (Prefs.ramadanOn(context)) {
+                    val t = Alarms.ramadanTimes(context, today)
+                    if (type == Alarms.SUHOOR) notify(context, Alarms.NOTIF_RAMADAN, lang.pick("Suhoor time 🌙", "وقت السحور 🌙"),
+                        lang.pick("Fajr at ${clockLabel(t.fajr)}. Eat something filling and drink water.", "الفجر الساعة ${clockLabel(t.fajr)}. كُل حاجة تشبّعك واشرب ماية."),
+                        "home", Alarms.CHANNEL)
+                    else notify(context, Alarms.NOTIF_RAMADAN, lang.pick("Iftar time 🌅", "مدفع الإفطار 🌅"),
+                        lang.pick("Start with water and dates, then log your iftar.", "افطر على ماية وتمر، وبعدين سجّل فطارك."), "home", Alarms.CHANNEL)
+                }
+                Alarms.scheduleRamadan(context)
             }
             Alarms.FAST_START -> {
                 val s = Prefs.settings(context)

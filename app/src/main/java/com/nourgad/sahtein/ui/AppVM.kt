@@ -493,6 +493,8 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         }
 
     fun completeOnboarding(p: Profile, slots: List<MealSlot>) = viewModelScope.launch { repo.completeOnboarding(p, slots) }
+    fun rescheduleAlarms() = viewModelScope.launch { Alarms.scheduleAll(getApplication()) }
+
     fun saveProfile(p: Profile) = viewModelScope.launch { repo.saveProfile(p); Alarms.scheduleAll(getApplication()) }
     fun saveSlots(s: List<MealSlot>) = viewModelScope.launch { repo.saveSlots(s) }
 

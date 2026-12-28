@@ -231,6 +231,13 @@ private fun TodayScreen(
             }
         }
         item { Button(onClick = onAdd, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("+ " + l.pick("Log food", "سجّل أكل")) } }
+        item {
+            var rOn by remember { mutableStateOf(store.get("ramadan_on") == "1") }
+            var rCity by remember { mutableStateOf(store.get("ramadan_city") ?: "cairo") }
+            if (ramadanCardVisible(today, rOn)) RamadanCard(today, rOn, rCity, plan.targetKcal,
+                onToggle = { rOn = it; store.put("ramadan_on", if (it) "1" else "0"); rescheduleReminders(store, l) },
+                onCity = { rCity = it; store.put("ramadan_city", it); rescheduleReminders(store, l) })
+        }
         item { MotivationCard(today, all, plan, profile.weightKg, currentKg, profile.goalKg) }
         item { WaterCard(saved, today) }
         item { WeightGoalCard(saved, today, profile.weightKg, profile.goalKg, plan) { currentKg = it } }
@@ -479,6 +486,44 @@ private val defaultReminders = listOf(
     Triple("dinner", 20 * 60 + 30, Pair("Dinner time 🥗", "وقت العشا 🥗")),
 )
 
+/** Everything to schedule right now: normal meals and daytime water, or suhoor/iftar and night water in Ramadan mode. */
+private fun reminderList(store: LocalStore, l: LangCtx): List<Reminder> {
+    val water = store.get("rem_water") != "0"
+    val ramadan = store.get("ramadan_on") == "1"
+    if (ramadan) {
+        val city = com.nourgad.sahtein.domain.Ramadan.city(store.get("ramadan_city"))
+        val today = Platform.todayEpochDay()
+        val offset = Platform.utcOffsetMinutes()
+        // iPhone keeps at most 64 pending notifications: 25 days × 2 + 4 water reminders.
+        val days = (today until today + 25).flatMap { d ->
+            val t = com.nourgad.sahtein.domain.Ramadan.times(d, city, offset)
+            listOf(
+                Reminder("suhoor$d", t.suhoorReminder / 60, t.suhoorReminder % 60, l.pick("Suhoor time 🌙", "وقت السحور 🌙"),
+                    l.pick("Fajr at ${com.nourgad.sahtein.domain.clockLabel(t.fajr)}. Eat something filling and drink water.", "الفجر الساعة ${com.nourgad.sahtein.domain.clockLabel(t.fajr)}. كُل حاجة تشبّعك واشرب ماية."), d),
+                Reminder("iftar$d", t.maghrib / 60, t.maghrib % 60, l.pick("Iftar time 🌅", "مدفع الإفطار 🌅"),
+                    l.pick("Start with water and dates, then log your iftar in Sahtein.", "افطر على ماية وتمر، وبعدين سجّل فطارك في صحتين."), d),
+            )
+        }
+        val t0 = com.nourgad.sahtein.domain.Ramadan.times(today, city, offset)
+        val nightWater = if (water) (1..4).map { i ->
+            val m = (t0.maghrib + i * 75).mod(1440)
+            Reminder("nwater$i", m / 60, m % 60, l.pick("Water break 💧", "اشرب ماية 💧"), l.pick("Spread your water between iftar and suhoor.", "وزّع الماية بين الفطار والسحور."))
+        } else emptyList()
+        return days + nightWater
+    }
+    val meals = defaultReminders.map { (id, def, t) ->
+        val m = store.get("rem_$id")?.toIntOrNull() ?: def
+        Reminder(id, m / 60, m % 60, if (l.arabic) t.second else t.first, l.pick("Log your meal in Sahtein so you stay on plan.", "سجّل وجبتك في صحتين عشان تفضل ماشي على الخطة."))
+    }
+    val dayWater = if (water) (10..22 step 2).map { h -> Reminder("water$h", h, 0, l.pick("Water break 💧", "اشرب ماية 💧"), l.pick("A glass of water now keeps you going.", "كوباية ماية دلوقتي هتفرق معاك.")) } else emptyList()
+    return meals + dayWater
+}
+
+/** Re-schedules after Ramadan mode or city changes (only if reminders are on). */
+internal fun rescheduleReminders(store: LocalStore, l: LangCtx) {
+    if (store.get("rem_on") == "1") Reminders.schedule(reminderList(store, l)) {}
+}
+
 @Composable
 private fun RemindersCard(store: LocalStore) {
     val l = LocalLang.current
@@ -491,11 +536,7 @@ private fun RemindersCard(store: LocalStore) {
         store.put("rem_on", if (on) "1" else "0"); store.put("rem_water", if (water) "1" else "0")
         times.forEach { (k, v) -> store.put("rem_$k", "$v") }
         if (!on) { Reminders.cancelAll(); status = null; return }
-        val list = defaultReminders.map { (id, _, t) ->
-            val m = times[id] ?: 0
-            Reminder(id, m / 60, m % 60, if (l.arabic) t.second else t.first, l.pick("Log your meal in Sahtein so you stay on plan.", "سجّل وجبتك في صحتين عشان تفضل ماشي على الخطة."))
-        } + if (water) (10..22 step 2).map { h -> Reminder("water$h", h, 0, l.pick("Water break 💧", "اشرب ماية 💧"), l.pick("A glass of water now keeps you going.", "كوباية ماية دلوقتي هتفرق معاك.")) } else emptyList()
-        Reminders.schedule(list) { ok ->
+        Reminders.schedule(reminderList(store, l)) { ok ->
             status = if (ok) null else l.pick("Notifications are off for Sahtein. Turn them on in Settings › Sahtein › Notifications.", "الإشعارات مقفولة لصحتين. افتحها من الإعدادات › صحتين › الإشعارات.")
             if (!ok) { on = false; store.put("rem_on", "0") }
         }

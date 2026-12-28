@@ -12,6 +12,10 @@ expect object Platform {
     fun language(): String
     /** Hour of the day (0-23) in the phone's time zone. */
     fun hourNow(): Int
+    /** Minutes after local midnight right now. */
+    fun minuteNow(): Int
+    /** The phone's current UTC offset in minutes (e.g. 120 for Cairo in winter). */
+    fun utcOffsetMinutes(): Int
 }
 
 fun Platform.today(): LocalDate = LocalDate.fromEpochDays(todayEpochDay().toInt())

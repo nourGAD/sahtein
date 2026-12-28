@@ -11,8 +11,8 @@ interface PhotoPicker {
 @Composable
 expect fun rememberPhotoPicker(onPhoto: (String?) -> Unit): PhotoPicker
 
-/** One daily local notification. */
-data class Reminder(val id: String, val hour: Int, val minute: Int, val title: String, val body: String)
+/** A local notification: daily at hour:minute, or once on [epochDay] when it is set. */
+data class Reminder(val id: String, val hour: Int, val minute: Int, val title: String, val body: String, val epochDay: Long? = null)
 
 expect object Reminders {
     /** Asks for permission once, then replaces all Sahtein reminders with [items]. */

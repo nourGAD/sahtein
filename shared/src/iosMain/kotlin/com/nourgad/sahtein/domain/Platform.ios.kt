@@ -18,6 +18,8 @@ actual object Platform {
     actual fun todayEpochDay(): Long = kotlin.math.floor(localSeconds() / 86400.0).toLong()
 
     actual fun hourNow(): Int = (localSeconds().mod(86400.0) / 3600.0).toInt()
+    actual fun minuteNow(): Int = (localSeconds().mod(86400.0) / 60.0).toInt()
+    actual fun utcOffsetMinutes(): Int = (NSTimeZone.localTimeZone.secondsFromGMTForDate(NSDate()) / 60).toInt()
 
     actual fun language(): String =
         (NSLocale.preferredLanguages.firstOrNull() as? String)?.substringBefore('-')

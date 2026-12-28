@@ -153,6 +153,14 @@ fun TodayScreen(
                 BentoTile(lang.pick("Health", "الصحة"), lang.pick("Steps & sleep", "خطوات ونوم"), Icons.Default.Favorite, Modifier.weight(1f), alternate = true) { onOpen("health") }
             }
         }
+        item {
+            val ctx = LocalContext.current
+            var rOn by remember { mutableStateOf(com.nourgad.sahtein.data.Prefs.ramadanOn(ctx)) }
+            var rCity by remember { mutableStateOf(com.nourgad.sahtein.data.Prefs.ramadanCity(ctx)) }
+            if (ramadanCardVisible(today, rOn)) RamadanCard(today, rOn, rCity, target,
+                onToggle = { rOn = it; com.nourgad.sahtein.data.Prefs.setRamadan(ctx, it, rCity); vm.rescheduleAlarms() },
+                onCity = { rCity = it; com.nourgad.sahtein.data.Prefs.setRamadan(ctx, rOn, it); vm.rescheduleAlarms() })
+        }
         item { StudioBanner(onOpen) }
         item { AnnouncementCard(vm) }
         item { CoachMessagesCard(vm) }

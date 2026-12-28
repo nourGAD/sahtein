@@ -90,8 +90,14 @@ actual object Reminders {
                     val content = UNMutableNotificationContent().apply {
                         setTitle(r.title); setBody(r.body); setSound(UNNotificationSound.defaultSound)
                     }
-                    val time = NSDateComponents().apply { hour = r.hour.toLong(); minute = r.minute.toLong() }
-                    val trigger = UNCalendarNotificationTrigger.triggerWithDateMatchingComponents(time, repeats = true)
+                    val time = NSDateComponents().apply {
+                        hour = r.hour.toLong(); minute = r.minute.toLong()
+                        r.epochDay?.let { d ->
+                            val date = kotlinx.datetime.LocalDate.fromEpochDays(d.toInt())
+                            year = date.year.toLong(); month = date.monthNumber.toLong(); day = date.dayOfMonth.toLong()
+                        }
+                    }
+                    val trigger = UNCalendarNotificationTrigger.triggerWithDateMatchingComponents(time, repeats = r.epochDay == null)
                     center.addNotificationRequest(UNNotificationRequest.requestWithIdentifier(PREFIX + r.id, content, trigger), null)
                 }
             }
