@@ -35,6 +35,7 @@ import com.nourgad.sahtein.domain.S
 import com.nourgad.sahtein.domain.Units
 import com.nourgad.sahtein.domain.fmt1
 import com.nourgad.sahtein.domain.today
+import com.nourgad.sahtein.domain.ketoFriendly
 import com.nourgad.sahtein.ui.*
 import kotlin.math.roundToInt
 
@@ -51,13 +52,14 @@ fun tabForDeepLink(host: String?): Tab = when (host) {
 internal data class Profile(
     val female: Boolean, val birthYear: Int, val heightCm: Double,
     val weightKg: Double, val goalKg: Double, val activity: Activity, val pace: Double = 0.5,
+    val style: com.nourgad.sahtein.domain.DietStyle = com.nourgad.sahtein.domain.DietStyle.BALANCED,
 ) {
-    fun plan() = Calc.plan(female, birthYear, heightCm, weightKg, goalKg, activity, pace)
-    fun encode() = listOf(female, birthYear, heightCm, weightKg, goalKg, activity.name, pace).joinToString("|")
+    fun plan() = Calc.plan(female, birthYear, heightCm, weightKg, goalKg, activity, pace, style = style)
+    fun encode() = listOf(female, birthYear, heightCm, weightKg, goalKg, activity.name, pace, style.name).joinToString("|")
     companion object {
         fun decode(s: String?): Profile? = try {
             val p = s!!.split("|")
-            Profile(p[0].toBoolean(), p[1].toInt(), p[2].toDouble(), p[3].toDouble(), p[4].toDouble(), Activity.valueOf(p[5]), p[6].toDouble())
+            Profile(p[0].toBoolean(), p[1].toInt(), p[2].toDouble(), p[3].toDouble(), p[4].toDouble(), Activity.valueOf(p[5]), p[6].toDouble(), com.nourgad.sahtein.domain.DietStyle.from(p.getOrNull(7)))
         } catch (_: Exception) { null }
     }
 }
@@ -102,6 +104,7 @@ fun SahteinApp(initialTab: Tab = Tab.TODAY) {
     val lang = LangCtx(arabic, female)
     val ai = remember { AiApi(store) }
     val friendsApi = remember { FriendsApi(ai) }
+    LaunchedEffect(Unit) { ai.ping(appVersion(), arabic) }
     val saved = remember { Saved(store) }
     var restoreTick by remember { mutableStateOf(0) }
     fun reloadAll() {
@@ -160,7 +163,7 @@ fun SahteinApp(initialTab: Tab = Tab.TODAY) {
                                 Tab.FOOD -> FoodScreen(ai, today) { added -> saveLog(log + added); tab = Tab.TODAY }
                                 Tab.WORKOUTS -> WorkoutsScreen(saved, today)
                                 Tab.FRIENDS -> FriendsScreen(friendsApi, store, today, log, plan, saved)
-                                Tab.PLAN -> PlanScreen(p, plan, store, today, { reloadAll() }) { profile = null; store.remove("profile") }
+                                Tab.PLAN -> PlanScreen(p, plan, store, today, { reloadAll() }, { st -> val np = p.copy(style = st); profile = np; store.put("profile", np.encode()) }) { profile = null; store.remove("profile") }
                             }
                         } }
                     }
@@ -248,13 +251,17 @@ private fun TodayScreen(
         item { FastingCard(store) }
         item { HealthCard() }
         item { ReportsCard(today, all, plan, saved) }
-        if (entries.isNotEmpty()) item { SectionTitle(l.pick("Today's food", "أكل النهارده")) }
+        if (entries.isNotEmpty()) item {
+            SectionTitle(l.pick("Today's food", "أكل النهارده"))
+            MealMacros(entries.sumOf { it.kcal }, entries.sumOf { it.p }, entries.sumOf { it.c }, entries.sumOf { it.f })
+        }
         items(entries) { e ->
             AppCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(e.name(l), fontWeight = FontWeight.SemiBold)
-                        Text("${e.detail} · ${e.kcal.roundToInt()} ${l.pick("kcal", "سعرة")}",
+                        Text("${e.detail} · ${e.kcal.roundToInt()} ${l.pick("kcal", "سعرة")} · " +
+                            l.pick("P ${e.p.roundToInt()} · C ${e.c.roundToInt()} · F ${e.f.roundToInt()}", "ب ${e.p.roundToInt()} · ك ${e.c.roundToInt()} · د ${e.f.roundToInt()}"),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     IconButton(onClick = { onRemove(e) }) { Icon(Icons.Default.Delete, l.pick("Remove", "امسح")) }
@@ -291,9 +298,11 @@ private fun FoodScreen(ai: AiApi, today: Long, onAdd: (List<LogEntry>) -> Unit) 
             if (q.isBlank()) item { AiLogCard(ai) { items -> onAdd(items.map { LogEntry.fromAi(it, today) }) } }
             items(results, key = { it.id }) { f ->
                 AppCard(Modifier.clickable { picked = f }) {
-                    Text(f.name(l), fontWeight = FontWeight.SemiBold)
+                    Text(f.name(l) + if (f.ketoFriendly()) "  🥑" else "", fontWeight = FontWeight.SemiBold)
                     val u = f.units.first()
-                    Text("${(f.kcal * u.second / 100).roundToInt()} ${l.pick("kcal", "سعرة")} / ${Units.label(u.first, l)}",
+                    val g = u.second / 100
+                    Text("${(f.kcal * g).roundToInt()} ${l.pick("kcal", "سعرة")} / ${Units.label(u.first, l)} · " +
+                        l.pick("P ${(f.p * g).roundToInt()} · C ${(f.c * g).roundToInt()} · F ${(f.f * g).roundToInt()}", "ب ${(f.p * g).roundToInt()} · ك ${(f.c * g).roundToInt()} · د ${(f.f * g).roundToInt()}"),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -355,6 +364,7 @@ private fun WorkoutsScreen(saved: Saved, today: Long) {
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Segmented(listOf(Place.GYM to "🏋️ " + tr(S.gym), Place.HOME to "🏠 " + tr(S.home)), place, { place = it }) }
         if (doneToday > 0) item { Text(l.pick("✅ $doneToday exercises done today", "✅ خلصت $doneToday تمرين النهارده"), color = MaterialTheme.colorScheme.primary) }
+        item { MuscleLoadCard(com.nourgad.sahtein.domain.Progression.muscleLoad(remember(doneToday) { saved.setsOn(today) })) }
         item { BodyMap(onMuscle = { muscle = it }) }
         muscle?.let { m ->
             item { SectionTitle(tr(m.label)) }
@@ -364,19 +374,13 @@ private fun WorkoutsScreen(saved: Saved, today: Long) {
                     Text("${e.sets} × ${e.reps} · ${l.t(e.equipment)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (open == e) {
                         Spacer(Modifier.height(8.dp))
-                        e.steps.forEachIndexed { i, s -> Text("${i + 1}. ${l.t(s)}", style = MaterialTheme.typography.bodyMedium) }
-                        if (e.avoid.isNotEmpty()) {
-                            Spacer(Modifier.height(6.dp))
-                            e.avoid.forEach { Text("⚠️ ${l.t(it)}", style = MaterialTheme.typography.bodySmall) }
-                        }
+                        ExerciseInfo(e)
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = { runCatching { uri.openUri(e.youtubeUrl()) } }) { Text("▶ " + l.pick("Video", "فيديو")) }
                             OutlinedButton(onClick = { runCatching { uri.openUri(e.arabicSearchUrl()) } }) { Text(l.pick("Arabic videos", "شرح بالعربي")) }
                         }
-                        FilledTonalButton(onClick = { saved.addWorkout(today); doneToday = saved.workouts(today); open = null }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                            Text("✓ " + l.pick("Done", "خلصته"))
-                        }
+                        SetLogger(e, saved, today) { doneToday = saved.workouts(today) }
                     }
                 }
             }
@@ -385,7 +389,7 @@ private fun WorkoutsScreen(saved: Saved, today: Long) {
 }
 
 @Composable
-private fun PlanScreen(p: Profile, plan: Plan, store: LocalStore, today: Long, onRestored: () -> Unit, onReset: () -> Unit) {
+private fun PlanScreen(p: Profile, plan: Plan, store: LocalStore, today: Long, onRestored: () -> Unit, onStyle: (com.nourgad.sahtein.domain.DietStyle) -> Unit, onReset: () -> Unit) {
     val l = LocalLang.current
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
@@ -401,6 +405,7 @@ private fun PlanScreen(p: Profile, plan: Plan, store: LocalStore, today: Long, o
                 plan.goalDate?.let { StatRow(l.pick("Expected goal date", "تاريخ الوصول المتوقع"), "${it.dayOfMonth}/${it.monthNumber}/${it.year}") }
             }
         }
+        item { DietStyleCard(p.style, plan, plan.under18, onPick = onStyle) }
         if (plan.under18) item {
             AppCard { Text(l.pick("Under 18: we don't set a weight-loss plan. Talk to a doctor about healthy growth.", "تحت ١٨ سنة: مش بنعمل خطة تخسيس. اتكلم مع دكتور عن النمو الصحي.")) }
         }

@@ -45,6 +45,25 @@ internal class Saved(val store: LocalStore) {
     fun setWater(day: Long, n: Int) = store.put("water_$day", "${n.coerceIn(0, 30)}")
     fun workouts(day: Long) = store.get("wo_$day")?.toIntOrNull() ?: 0
     fun addWorkout(day: Long) = store.put("wo_$day", "${workouts(day) + 1}")
+    /** Logged sessions for an exercise, oldest first: day → sets. */
+    fun sets(exId: String): List<Pair<Long, List<com.nourgad.sahtein.domain.SetEntry>>> =
+        store.get("sets_$exId").orEmpty().split(";").mapNotNull { sess ->
+            val (d, rest) = sess.split(":", limit = 2).takeIf { it.size == 2 } ?: return@mapNotNull null
+            val day = d.toLongOrNull() ?: return@mapNotNull null
+            day to rest.split(",").mapNotNull { r -> r.split("x").takeIf { it.size == 2 }?.let { x ->
+                x[0].toIntOrNull()?.let { reps -> com.nourgad.sahtein.domain.SetEntry(reps, x[1].toDoubleOrNull() ?: 0.0) } } }
+        }.sortedBy { it.first }
+    fun saveSets(exId: String, day: Long, sets: List<com.nourgad.sahtein.domain.SetEntry>) {
+        val firstToday = sets(exId).none { it.first == day }
+        val list = sets(exId).filter { it.first != day } + (day to sets)
+        store.put("sets_$exId", list.takeLast(30).joinToString(";") { (d, ss) -> "$d:" + ss.joinToString(",") { "${it.reps}x${it.weightKg}" } })
+        if (firstToday && sets.isNotEmpty()) addWorkout(day)
+    }
+    /** Exercise id → number of sets logged on [day]. */
+    fun setsOn(day: Long): Map<String, Int> = store.keys().filter { it.startsWith("sets_") }.mapNotNull { k ->
+        val id = k.removePrefix("sets_"); sets(id).firstOrNull { it.first == day }?.let { id to it.second.size }
+    }.toMap()
+
     fun weights(): List<WeighIn> = store.get("weights").orEmpty().split(";").mapNotNull {
         val p = it.split(":"); if (p.size == 2) p[0].toLongOrNull()?.let { d -> p[1].toDoubleOrNull()?.let { k -> WeighIn(d, k) } } else null
     }.sortedBy { it.epochDay }
@@ -447,5 +466,43 @@ internal fun HealthCard() {
         if (asked && steps == null && sleep == null) Text(
             l.pick("No data yet. If you denied access, allow it in Settings › Health › Data Access › Sahtein.", "مفيش بيانات. لو رفضت الإذن، افتحه من الإعدادات › الصحة › الوصول للبيانات › صحتين."),
             style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+internal fun SetLogger(e: com.nourgad.sahtein.domain.Exercise, saved: Saved, today: Long, onSaved: () -> Unit) {
+    val l = LocalLang.current
+    val history = remember(e.id) { saved.sets(e.id) }
+    val last = history.lastOrNull { it.first < today }?.second.orEmpty()
+    val todays = history.firstOrNull { it.first == today }?.second.orEmpty()
+    val perHand = com.nourgad.sahtein.domain.Progression.isDumbbell(e)
+    val n = maxOf(e.sets, todays.size, last.size).coerceIn(1, 8)
+    val reps = remember(e.id) { mutableStateListOf<String>().apply { repeat(n) { add(todays.getOrNull(it)?.reps?.toString().orEmpty()) } } }
+    val kgs = remember(e.id) { mutableStateListOf<String>().apply { repeat(n) { add(todays.getOrNull(it)?.weightKg?.let(::fmt).orEmpty()) } } }
+    var msg by remember { mutableStateOf<String?>(null) }
+    val now = reps.indices.mapNotNull { i -> reps[i].toIntOrNull()?.takeIf { it > 0 }?.let { com.nourgad.sahtein.domain.SetEntry(it, kgs[i].toDoubleOrNull() ?: 0.0) } }
+
+    Text("📝 " + l.pick("Log your sets", "سجّل مجموعاتك"), fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+    if (last.isNotEmpty()) Text(l.pick("Last time (${dayLabel(history.last { it.first < today }.first)}): ", "آخر مرة (${dayLabel(history.last { it.first < today }.first)}): ") +
+        last.joinToString("  ") { "${it.reps}×${fmt(it.weightKg)}" } + if (perHand) l.pick(" kg each hand", " كجم لكل إيد") else "",
+        style = MaterialTheme.typography.bodySmall)
+    SuggestionLine(e, last)
+    reps.indices.forEach { i ->
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+            Text("${i + 1}", Modifier.width(18.dp))
+            NumberField(if (perHand) l.pick("kg/hand", "كجم/إيد") else l.pick("kg", "كجم"), kgs[i], { kgs[i] = it }, Modifier.weight(1f))
+            Text("×")
+            NumberField(l.pick("reps", "عدات"), reps[i], { reps[i] = it.substringBefore('.') }, Modifier.weight(1f))
+        }
+    }
+    TextButton(onClick = { if (reps.size < 8) { reps.add(""); kgs.add(kgs.lastOrNull().orEmpty()) } }) { Text("+ " + l.pick("Add set", "مجموعة كمان")) }
+    CompareLine(e, now, last)
+    Button(enabled = now.isNotEmpty(), onClick = { saved.saveSets(e.id, today, now); msg = l.pick("Saved ✅", "اتحفظ ✅"); onSaved() }, modifier = Modifier.fillMaxWidth()) {
+        Text(l.pick("Save sets", "احفظ المجموعات"))
+    }
+    msg?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+    if (history.size >= 2) {
+        Text(l.pick("History (top weight)", "السجل (أعلى وزن)"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp))
+        Text(history.takeLast(6).joinToString("  ·  ") { (d, ss) -> "${dayLabel(d)}: ${fmt(ss.maxOfOrNull { it.weightKg } ?: 0.0)}" }, style = MaterialTheme.typography.bodySmall)
     }
 }

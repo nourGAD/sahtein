@@ -33,3 +33,5 @@ actual object HealthData {
     actual val available = false
     actual fun read(onResult: (steps: Int?, sleepMinutes: Int?) -> Unit) = onResult(null, null)
 }
+
+actual fun appVersion(): String = ""

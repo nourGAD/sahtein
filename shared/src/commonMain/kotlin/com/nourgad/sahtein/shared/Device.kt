@@ -47,3 +47,6 @@ expect object HealthData {
     /** Asks permission the first time, then reads. Calls back on the main thread; null = not allowed / no data. */
     fun read(onResult: (steps: Int?, sleepMinutes: Int?) -> Unit)
 }
+
+/** The app's version name, e.g. "1.2.0". */
+expect fun appVersion(): String

@@ -241,3 +241,6 @@ actual fun requestStoreReview() {
     val scene = UIApplication.sharedApplication.connectedScenes.firstOrNull { it is UIWindowScene } as? UIWindowScene ?: return
     SKStoreReviewController.requestReviewInScene(scene)
 }
+
+actual fun appVersion(): String =
+    (platform.Foundation.NSBundle.mainBundle.infoDictionary?.get("CFBundleShortVersionString") as? String).orEmpty()

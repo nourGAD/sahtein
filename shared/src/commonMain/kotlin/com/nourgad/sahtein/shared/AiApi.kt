@@ -52,6 +52,14 @@ class AiApi(private val store: LocalStore) {
             repeat(32) { append("0123456789abcdef"[Random.nextInt(16)]) }
         }.also { store.put("install_id", it) }
 
+    /** Anonymous "app opened" signal for the admin usage numbers (no name, no content). */
+    suspend fun ping(version: String, arabic: Boolean) = runCatching {
+        client.post("$base/v1/me/ping") {
+            header("x-install-id", installId); contentType(ContentType.Application.Json)
+            setBody(buildJsonObject { put("platform", "ios"); put("version", version); put("lang", if (arabic) "ar" else "en") }.toString())
+        }
+    }
+
     suspend fun quota(): AiQuota? = runCatching {
         val r = client.get("$base/v1/quota") { header("x-install-id", installId) }
         if (r.status.value != 200) null
