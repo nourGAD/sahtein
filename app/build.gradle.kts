@@ -5,6 +5,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
+    id("androidx.room")
 }
 
 // Crash reports: turned on automatically when app/google-services.json (from Firebase) is present.
@@ -72,8 +73,9 @@ kotlin {
     }
 }
 
-ksp {
-    arg("room.schemaLocation", "$projectDir/schemas")
+// Room's Gradle plugin keeps one schema folder for all build variants (no clashes when debug and release build together).
+room {
+    schemaDirectory("$projectDir/schemas")
 }
 
 dependencies {
