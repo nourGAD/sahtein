@@ -22,3 +22,9 @@ actual fun shareFile(fileName: String, content: String) {}
 
 @Composable
 actual fun rememberFilePicker(onText: (String?) -> Unit): FilePicker = remember { object : FilePicker { override fun pick() = onText(null) } }
+
+@Composable
+actual fun rememberBarcodeScanner(onCode: (String?) -> Unit): BarcodeScanner =
+    remember { object : BarcodeScanner { override val available = false; override fun scan() = onCode(null) } }
+
+actual fun requestStoreReview() {}

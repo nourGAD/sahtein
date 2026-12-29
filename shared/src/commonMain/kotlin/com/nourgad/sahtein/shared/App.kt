@@ -94,7 +94,11 @@ fun SahteinApp(initialTab: Tab = Tab.TODAY) {
     var tab by remember { mutableStateOf(initialTab) }
     var log by remember { mutableStateOf(store.get("log2").orEmpty().split(LogEntry.RS).mapNotNull(LogEntry::decode)) }
     val today = Platform.todayEpochDay()
-    fun saveLog(l: List<LogEntry>) { log = l.filter { it.day > today - 60 }; store.put("log2", log.joinToString(LogEntry.RS) { it.encode() }) }
+    fun saveLog(l: List<LogEntry>) {
+        log = l.filter { it.day > today - 60 }; store.put("log2", log.joinToString(LogEntry.RS) { it.encode() })
+        // Ask for a rating once the app has been useful for a while (the system shows it at most 3 times a year).
+        if (log.map { it.day }.distinct().size >= 5 && store.get("review_asked") == null) { store.put("review_asked", "$today"); requestStoreReview() }
+    }
     val lang = LangCtx(arabic, female)
     val ai = remember { AiApi(store) }
     val friendsApi = remember { FriendsApi(ai) }
@@ -265,7 +269,19 @@ private fun FoodScreen(ai: AiApi, today: Long, onAdd: (List<LogEntry>) -> Unit) 
     var q by remember { mutableStateOf("") }
     var picked by remember { mutableStateOf<Food?>(null) }
     val results = remember(q) { FoodDb.search(q, 60) }
+    val scope = rememberCoroutineScope()
+    var product by remember { mutableStateOf<Product?>(null) }
+    var scanMsg by remember { mutableStateOf<String?>(null) }
+    val scanner = rememberBarcodeScanner { code ->
+        if (code != null) { scanMsg = l.pick("Looking up $code…", "بندوّر على $code…")
+            scope.launch { product = OpenFoodFacts.lookup(code); scanMsg = if (product == null) l.pick("Product not found. Try the 🏷️ label photo in AI logging.", "المنتج مش موجود. جرّب تصوير الملصق 🏷️ من التسجيل بالذكاء.") else null }
+        }
+    }
     Column(Modifier.padding(16.dp)) {
+        if (scanner.available) OutlinedButton(onClick = { scanner.scan() }, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+            Icon(Icons.Default.QrCodeScanner, null); Spacer(Modifier.width(8.dp)); Text(l.pick("Scan a barcode", "امسح باركود"))
+        }
+        scanMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp)) }
         OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true,
             leadingIcon = { Icon(Icons.Default.Search, null) },
             placeholder = { Text(l.pick("Search ${FoodDb.all.size} foods… e.g. foul, koshary", "دوّر في ${FoodDb.all.size} أكلة… مثلاً فول، كشري")) })
@@ -281,6 +297,26 @@ private fun FoodScreen(ai: AiApi, today: Long, onAdd: (List<LogEntry>) -> Unit) 
                 }
             }
         }
+    }
+    product?.let { pr ->
+        var grams by remember(pr) { mutableStateOf(fmt(pr.servingG ?: 100.0)) }
+        val g = grams.toDoubleOrNull() ?: 0.0
+        AlertDialog(
+            onDismissRequest = { product = null },
+            title = { Text(pr.name) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(l.pick("${pr.kcal100.roundToInt()} kcal per 100 g", "${pr.kcal100.roundToInt()} سعرة لكل ١٠٠ جم"), style = MaterialTheme.typography.bodySmall)
+                    NumberField(l.pick("Grams eaten", "أكلت كام جرام"), grams, { grams = it })
+                    Text("= ${(pr.kcal100 * g / 100).roundToInt()} ${l.pick("kcal", "سعرة")}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                }
+            },
+            confirmButton = { Button(enabled = g > 0, onClick = {
+                onAdd(listOf(LogEntry(pr.name, pr.name, "${g.roundToInt()} g", pr.kcal100 * g / 100, pr.p100 * g / 100, pr.c100 * g / 100, pr.f100 * g / 100, today)))
+                product = null
+            }) { Text(l.pick("Add", "ضيف")) } },
+            dismissButton = { TextButton(onClick = { product = null }) { Text(l.pick("Cancel", "إلغاء")) } },
+        )
     }
     picked?.let { f ->
         var unit by remember(f) { mutableStateOf(f.units.first().first) }
@@ -391,6 +427,7 @@ private fun AiLogCard(ai: AiApi, onAdd: (List<AiItem>) -> Unit) {
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
     var photo by remember { mutableStateOf<String?>(null) }
+    var label by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var answer by remember { mutableStateOf<AiAnswer?>(null) }
@@ -412,21 +449,24 @@ private fun AiLogCard(ai: AiApi, onAdd: (List<AiItem>) -> Unit) {
 
     AppCard(color = MaterialTheme.colorScheme.primaryContainer) {
         Text("✨ " + l.pick("Log with AI", "سجّل بالذكاء الاصطناعي"), style = MaterialTheme.typography.titleMedium)
-        Text(l.pick("Snap your plate or describe it, e.g. \"plate of koshary and a tea with 2 sugars\". Use the keyboard mic to speak.",
-            "صوّر طبقك أو اكتب اللي أكلته، مثلاً \"طبق كشري وكوباية شاي بمعلقتين سكر\". ولو عايز تتكلم دوس المايك اللي في الكيبورد."),
+        Text(l.pick("Snap your plate or describe it, e.g. \"plate of koshary and a tea with 2 sugars\". Use the keyboard mic to speak. 🏷️ reads a pack's nutrition label: write how much you ate.",
+            "صوّر طبقك أو اكتب اللي أكلته، مثلاً \"طبق كشري وكوباية شاي بمعلقتين سكر\". ولو عايز تتكلم دوس المايك اللي في الكيبورد. وزرار 🏷️ بيقرا ملصق القيم الغذائية اللي على الباكو: اكتب أكلت قد إيه."),
             style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), minLines = 2,
             placeholder = { Text(l.pick("What did you eat?", "أكلت إيه؟")) })
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (picker.cameraAvailable) OutlinedButton(onClick = { picker.pick(true) }) { Icon(Icons.Default.PhotoCamera, null) }
-            OutlinedButton(onClick = { picker.pick(false) }) { Icon(Icons.Default.Image, null) }
-            if (photo != null) AssistChip(onClick = { photo = null }, label = { Text(l.pick("Photo ✓  ✕", "الصورة ✓  ✕")) })
+            if (picker.cameraAvailable) OutlinedButton(onClick = { label = false; picker.pick(true) }) { Icon(Icons.Default.PhotoCamera, null) }
+            OutlinedButton(onClick = { label = false; picker.pick(false) }) { Icon(Icons.Default.Image, null) }
+            OutlinedButton(onClick = { label = true; picker.pick(picker.cameraAvailable) }) { Text("🏷️") }
+            if (photo != null) AssistChip(onClick = { photo = null }, label = {
+                Text(if (label) l.pick("Label ✓  ✕", "الملصق ✓  ✕") else l.pick("Photo ✓  ✕", "الصورة ✓  ✕"))
+            })
             Spacer(Modifier.weight(1f))
             Button(enabled = !busy && (photo != null || text.trim().length >= 3), onClick = {
                 busy = true; message = null; answer = null
-                scope.launch { handle(photo?.let { ai.analyzePhoto(it, text.trim(), meal) } ?: ai.analyzeText(text.trim(), meal)) }
+                scope.launch { handle(photo?.let { ai.analyzePhoto(it, text.trim(), meal, label) } ?: ai.analyzeText(text.trim(), meal)) }
             }) { Text(if (busy) l.pick("Thinking…", "بيفكر…") else l.pick("Analyze", "حلّل")) }
         }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
@@ -446,7 +486,7 @@ private fun AiLogCard(ai: AiApi, onAdd: (List<AiItem>) -> Unit) {
                 OutlinedButton(enabled = !busy && chosen.isNotEmpty(), onClick = {
                     busy = true; message = null
                     val answers = a.questions.mapNotNull { q -> chosen[q.id]?.let { q.en to it } }
-                    scope.launch { handle(ai.refine(a.session, photo, text.trim(), meal, items, answers)) }
+                    scope.launch { handle(ai.refine(a.session, photo, text.trim(), meal, items, answers, label && photo != null)) }
                 }) { Text(l.pick("Update with my answers", "حدّث بإجاباتي")) }
             }
             itemsColumn(items, l) { i, g -> items = items.toMutableList().also { it[i] = it[i].withGrams(g) } }

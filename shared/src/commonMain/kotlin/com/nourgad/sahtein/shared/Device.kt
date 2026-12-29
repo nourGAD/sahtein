@@ -31,3 +31,12 @@ interface FilePicker { fun pick() }
 
 @Composable
 expect fun rememberFilePicker(onText: (String?) -> Unit): FilePicker
+
+/** Camera barcode scanner; returns the code (EAN/UPC) or null if cancelled. */
+interface BarcodeScanner { val available: Boolean; fun scan() }
+
+@Composable
+expect fun rememberBarcodeScanner(onCode: (String?) -> Unit): BarcodeScanner
+
+/** Asks the store to show its rating prompt (the system decides whether to show it). */
+expect fun requestStoreReview()

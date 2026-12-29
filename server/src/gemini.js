@@ -137,9 +137,18 @@ export function postProcess(raw) {
   };
 }
 
-export function buildUserText({ mode, text, mealName, answers, previous }) {
+export const LABEL_INSTRUCTIONS = `This photo shows the nutrition facts label of a packaged product (it may be in Arabic or English).
+Read the numbers exactly as printed; do not estimate from the food's appearance.
+Return ONE item: the product (name it from the package if visible, otherwise "Packaged product").
+Use per-100 g values when printed; otherwise use the per-serving values and the printed serving size.
+Set grams to the amount the user ate if their note says it (e.g. "half the pack", "2 pieces", "30 g"); otherwise use one printed serving and ask ONE question about the amount with options such as one serving, half the pack and the whole pack (put the gram amount in each option).
+Compute kcal, protein, carbs and fat for those grams from the label. If kJ only, divide by 4.184.
+If the label is unreadable or not a nutrition label, return no items and one question asking for a clearer, closer photo of the label.`;
+
+export function buildUserText({ mode, text, mealName, answers, previous, kind }) {
   const lines = [];
-  lines.push(mode === 'photo' ? 'Analyse the meal in this photo.' : `The user described their meal: "${text}"`);
+  if (mode === 'photo' && kind === 'label') lines.push(LABEL_INSTRUCTIONS);
+  else lines.push(mode === 'photo' ? 'Analyse the meal in this photo.' : `The user described their meal: "${text}"`);
   if (mode === 'photo' && text) lines.push(`The user added this note: "${text}"`);
   if (mealName) lines.push(`Meal: ${mealName}.`);
   if (previous && answers?.length) {

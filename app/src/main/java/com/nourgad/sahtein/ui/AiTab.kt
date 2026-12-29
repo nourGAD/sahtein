@@ -91,6 +91,7 @@ fun AiTab(vm: AppVM, day: Long, slotId: Long, mealName: String, onLogNormally: (
     var ui by remember { mutableStateOf<AiUi>(if (vm.ai.configured) AiUi.Idle else AiUi.Resting) }
     var text by rememberSaveable { mutableStateOf("") }
     var photo by remember { mutableStateOf<String?>(null) } // base64 JPEG of the last photo
+    var label by remember { mutableStateOf(false) } // last photo was a nutrition label
     val quota = vm.aiQuota.value
 
     LaunchedEffect(Unit) { vm.refreshQuota() }
@@ -119,13 +120,14 @@ fun AiTab(vm: AppVM, day: Long, slotId: Long, mealName: String, onLogNormally: (
             val b64 = withContext(Dispatchers.IO) { runCatching { AiClient.encodePhoto(ctx, uri) }.getOrNull() }
             if (b64 == null) { ui = AiUi.Problem(busy = false); return@launch }
             photo = b64
-            handle(vm.ai.analyzePhoto(b64, text, mealName))
+            handle(vm.ai.analyzePhoto(b64, text, mealName, label))
         }
     }
 
     fun analyzeText() {
         if (text.isBlank()) return
         photo = null
+        label = false
         ui = AiUi.Loading(photo = false)
         scope.launch { handle(vm.ai.analyzeText(text, mealName)) }
     }
@@ -134,6 +136,7 @@ fun AiTab(vm: AppVM, day: Long, slotId: Long, mealName: String, onLogNormally: (
     val photoFile = remember { File(File(ctx.cacheDir, "photos").apply { mkdirs() }, "meal.jpg") }
     val photoUri = remember { FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", photoFile) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) analyzePhoto(photoUri) }
+    val labelCamera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) { label = true; analyzePhoto(photoUri) } }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) analyzePhoto(uri) }
     val startVoice = rememberVoice { text = it; analyzeText() }.second
 
@@ -150,12 +153,22 @@ fun AiTab(vm: AppVM, day: Long, slotId: Long, mealName: String, onLogNormally: (
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         BigAction("📸", tr(S.takePhoto), Modifier.weight(1f)) {
+                            label = false
                             try { camera.launch(photoUri) } catch (_: ActivityNotFoundException) {}
                         }
                         BigAction("🖼️", tr(S.fromGallery), Modifier.weight(1f)) {
+                            label = false
                             gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         }
                     }
+                }
+                item {
+                    OutlinedButton(onClick = { try { labelCamera.launch(photoUri) } catch (_: ActivityNotFoundException) {} }, modifier = Modifier.fillMaxWidth()) {
+                        Text("🏷️ " + lang.pick("Scan a nutrition label", "صوّر ملصق القيم الغذائية"))
+                    }
+                    Text(lang.pick("For packaged food: photograph the nutrition table on the pack. Write how much you ate (e.g. \"half the pack\") for a better result.",
+                        "للأكل المعلّب: صوّر جدول القيم الغذائية اللي على الباكو. واكتب أكلت قد إيه (مثلاً \"نص الباكو\") عشان النتيجة تبقى أدق."),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 item {
                     OutlinedTextField(
@@ -178,7 +191,7 @@ fun AiTab(vm: AppVM, day: Long, slotId: Long, mealName: String, onLogNormally: (
                 QuestionsCard(s.answer, onSkip = { ui = AiUi.Result(s.answer) }, onAnswers = { answers ->
                     ui = AiUi.Loading(photo = photo != null)
                     scope.launch {
-                        val r = vm.ai.refine(s.answer.session, photo, text, mealName, s.answer.items, answers)
+                        val r = vm.ai.refine(s.answer.session, photo, text, mealName, s.answer.items, answers, label)
                         // If refining fails, keep the first estimate rather than losing it.
                         if (r is AiResult.Ok) handle(r) else ui = AiUi.Result(s.answer)
                     }

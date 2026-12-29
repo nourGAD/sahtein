@@ -19,6 +19,10 @@ import platform.Foundation.writeToURL
 import platform.UniformTypeIdentifiers.UTTypeJSON
 import platform.UniformTypeIdentifiers.UTTypePlainText
 import platform.UIKit.*
+import platform.AVFoundation.*
+import platform.StoreKit.SKStoreReviewController
+import platform.darwin.dispatch_get_global_queue
+import platform.Foundation.NSSelectorFromString
 import platform.UserNotifications.*
 import platform.darwin.NSObject
 import platform.darwin.dispatch_async
@@ -156,4 +160,84 @@ actual fun rememberFilePicker(onText: (String?) -> Unit): FilePicker {
             }
         }
     }
+}
+
+private class ScanDelegate(val onCode: (String?) -> Unit) : NSObject(),
+    AVCaptureMetadataOutputObjectsDelegateProtocol, UIAdaptivePresentationControllerDelegateProtocol {
+    var session: AVCaptureSession? = null
+    var screen: UIViewController? = null
+    private var done = false
+
+    fun reset() { done = false }
+
+    override fun captureOutput(output: AVCaptureOutput, didOutputMetadataObjects: List<*>, fromConnection: AVCaptureConnection) {
+        val code = (didOutputMetadataObjects.firstOrNull() as? AVMetadataMachineReadableCodeObject)?.stringValue ?: return
+        finish(code, dismiss = true)
+    }
+
+    override fun presentationControllerDidDismiss(presentationController: UIPresentationController) = finish(null, dismiss = false)
+
+    fun finish(code: String?, dismiss: Boolean) {
+        if (done) return
+        done = true
+        session?.let { s -> dispatch_async(dispatch_get_global_queue(0, 0u)) { s.stopRunning() } }
+        if (dismiss) screen?.dismissViewControllerAnimated(true, null)
+        onCode(code)
+    }
+}
+
+@OptIn(ExperimentalForeignApi::class)
+@Composable
+actual fun rememberBarcodeScanner(onCode: (String?) -> Unit): BarcodeScanner {
+    val callback = rememberUpdatedState(onCode)
+    return remember {
+        object : BarcodeScanner {
+            private val delegate = ScanDelegate { callback.value(it) }
+            override val available = AVCaptureDevice.defaultDeviceWithMediaType(AVMediaTypeVideo) != null
+
+            override fun scan() {
+                AVCaptureDevice.requestAccessForMediaType(AVMediaTypeVideo) { granted ->
+                    dispatch_async(dispatch_get_main_queue()) { if (granted) present() else callback.value(null) }
+                }
+            }
+
+            private fun present() {
+                val device = AVCaptureDevice.defaultDeviceWithMediaType(AVMediaTypeVideo) ?: return callback.value(null)
+                val input = AVCaptureDeviceInput.deviceInputWithDevice(device, null) as? AVCaptureDeviceInput ?: return callback.value(null)
+                val session = AVCaptureSession()
+                if (!session.canAddInput(input)) return callback.value(null)
+                session.addInput(input)
+                val output = AVCaptureMetadataOutput()
+                if (!session.canAddOutput(output)) return callback.value(null)
+                session.addOutput(output)
+                output.setMetadataObjectsDelegate(delegate, dispatch_get_main_queue())
+                val wanted = listOf(AVMetadataObjectTypeEAN13Code, AVMetadataObjectTypeEAN8Code, AVMetadataObjectTypeUPCECode, AVMetadataObjectTypeCode128Code)
+                output.metadataObjectTypes = wanted.filter { output.availableMetadataObjectTypes.contains(it) }
+
+                val vc = UIViewController()
+                vc.view.backgroundColor = UIColor.blackColor
+                val preview = AVCaptureVideoPreviewLayer(session = session)
+                preview.videoGravity = AVLayerVideoGravityResizeAspectFill
+                preview.frame = UIScreen.mainScreen.bounds
+                vc.view.layer.addSublayer(preview)
+                val hint = UILabel()
+                hint.text = "Point at the barcode  •  وجّه الكاميرا على الباركود"
+                hint.textColor = UIColor.whiteColor
+                hint.textAlignment = NSTextAlignmentCenter
+                hint.numberOfLines = 2
+                UIScreen.mainScreen.bounds.useContents { hint.setFrame(CGRectMake(16.0, 60.0, size.width - 32.0, 60.0)) }
+                vc.view.addSubview(hint)
+
+                delegate.reset(); delegate.session = session; delegate.screen = vc
+                topController()?.presentViewController(vc, true, null)
+                vc.presentationController?.delegate = delegate
+                dispatch_async(dispatch_get_global_queue(0, 0u)) { session.startRunning() }
+            }
+        }
+    }
+}
+
+actual fun requestStoreReview() {
+    val scene = UIApplication.sharedApplication.connectedScenes.firstOrNull { it is UIWindowScene } as? UIWindowScene ?: return
+    SKStoreReviewController.requestReviewInScene(scene)
 }

@@ -61,12 +61,15 @@ class AiApi(private val store: LocalStore) {
     suspend fun analyzeText(text: String, meal: String) =
         post("/v1/analyze", buildJsonObject { put("mode", "text"); put("text", text); put("meal", meal) })
 
-    suspend fun analyzePhoto(jpegBase64: String, note: String, meal: String) =
-        post("/v1/analyze", buildJsonObject { put("mode", "photo"); put("image", jpegBase64); put("text", note); put("meal", meal) })
+    /** [label] = the photo is a nutrition facts label; the AI reads the printed numbers. */
+    suspend fun analyzePhoto(jpegBase64: String, note: String, meal: String, label: Boolean = false) =
+        post("/v1/analyze", buildJsonObject {
+            put("mode", "photo"); put("image", jpegBase64); put("text", note); put("meal", meal); put("kind", if (label) "label" else "meal")
+        })
 
-    suspend fun refine(session: String, jpegBase64: String?, text: String, meal: String, previous: List<AiItem>, answers: List<Pair<String, String>>) =
+    suspend fun refine(session: String, jpegBase64: String?, text: String, meal: String, previous: List<AiItem>, answers: List<Pair<String, String>>, label: Boolean = false) =
         post("/v1/refine", buildJsonObject {
-            put("mode", if (jpegBase64 != null) "photo" else "text")
+            put("mode", if (jpegBase64 != null) "photo" else "text"); put("kind", if (label) "label" else "meal")
             put("text", text); put("meal", meal); put("session", session)
             if (jpegBase64 != null) put("image", jpegBase64)
             put("previous", buildJsonArray {
@@ -119,3 +122,29 @@ private fun JsonObject.dbl(k: String) = (this[k] as? JsonPrimitive)?.doubleOrNul
 private fun JsonObject.int(k: String, def: Int = 0) = (this[k] as? JsonPrimitive)?.intOrNull ?: def
 private fun JsonObject.arr(k: String) = (this[k] as? JsonArray) ?: JsonArray(emptyList())
 private fun JsonObject.obj(k: String) = (this[k] as? JsonObject) ?: JsonObject(emptyMap())
+
+/** Packaged product from Open Food Facts (free, no key). Values per 100 g. */
+data class Product(val name: String, val kcal100: Double, val p100: Double, val c100: Double, val f100: Double, val servingG: Double?)
+
+object OpenFoodFacts {
+    private val client = HttpClient { install(HttpTimeout) { requestTimeoutMillis = 15_000 }; expectSuccess = false }
+
+    suspend fun lookup(barcode: String): Product? = try {
+        val code = barcode.filter { it.isDigit() }
+        val r = client.get("https://world.openfoodfacts.org/api/v2/product/$code.json?fields=product_name,product_name_ar,product_name_en,nutriments,serving_quantity") {
+            header("User-Agent", "Sahtein/1.0 (iOS; contact via App Store)")
+        }
+        if (r.status.value != 200) null else {
+            val j = Json.parseToJsonElement(r.bodyAsText()).jsonObject
+            if ((j["status"] as? JsonPrimitive)?.intOrNull != 1) null else {
+                val p = j.obj("product"); val n = p.obj("nutriments")
+                val kcal = (n["energy-kcal_100g"] as? JsonPrimitive)?.doubleOrNull ?: (n["energy_100g"] as? JsonPrimitive)?.doubleOrNull?.div(4.184)
+                if (kcal == null) null else Product(
+                    listOf("product_name_ar", "product_name", "product_name_en").map { p.str(it) }.firstOrNull { it.isNotBlank() } ?: code,
+                    kcal, n.dbl("proteins_100g"), n.dbl("carbohydrates_100g"), n.dbl("fat_100g"),
+                    (p["serving_quantity"] as? JsonPrimitive)?.doubleOrNull?.takeIf { it > 0 },
+                )
+            }
+        }
+    } catch (_: Exception) { null }
+}

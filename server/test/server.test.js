@@ -326,3 +326,12 @@ test('billing verifies account, product, state and expiry before granting member
   assert.equal(activeSubscription({ ...purchase, subscriptionState: 'SUBSCRIPTION_STATE_EXPIRED' }, 'account'), false);
   assert.equal(activeSubscription({ ...purchase, lineItems: [] }, 'account'), false);
 });
+
+test('label photos get the nutrition-label instructions', async () => {
+  const { buildUserText, LABEL_INSTRUCTIONS } = await import('../src/gemini.js');
+  const t = buildUserText({ mode: 'photo', text: 'half the pack', mealName: 'snack', kind: 'label' });
+  assert.ok(t.startsWith(LABEL_INSTRUCTIONS));
+  assert.ok(t.includes('half the pack'));
+  const m = buildUserText({ mode: 'photo', text: '', mealName: 'lunch' });
+  assert.ok(m.startsWith('Analyse the meal'));
+});

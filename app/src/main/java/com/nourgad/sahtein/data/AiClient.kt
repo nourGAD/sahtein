@@ -101,18 +101,21 @@ class AiClient(private val context: Context) {
         } catch (_: Exception) { null }
     }
 
-    suspend fun analyzePhoto(jpegBase64: String, note: String, meal: String): AiResult =
-        post("/v1/analyze", JSONObject().put("mode", "photo").put("image", jpegBase64).put("text", note).put("meal", meal))
+    /** [label] = the photo is a product's nutrition facts label; the AI reads the printed numbers. */
+    suspend fun analyzePhoto(jpegBase64: String, note: String, meal: String, label: Boolean = false): AiResult =
+        post("/v1/analyze", JSONObject().put("mode", "photo").put("image", jpegBase64).put("text", note).put("meal", meal)
+            .put("kind", if (label) "label" else "meal"))
 
     suspend fun analyzeText(text: String, meal: String): AiResult =
         post("/v1/analyze", JSONObject().put("mode", "text").put("text", text).put("meal", meal))
 
     suspend fun refine(
         session: String, jpegBase64: String?, text: String, meal: String,
-        previous: List<AiItem>, answers: List<Pair<String, String>>,
+        previous: List<AiItem>, answers: List<Pair<String, String>>, label: Boolean = false,
     ): AiResult {
         val body = JSONObject()
             .put("mode", if (jpegBase64 != null) "photo" else "text")
+            .put("kind", if (label) "label" else "meal")
             .put("text", text).put("meal", meal).put("session", session)
             .put("previous", JSONArray(previous.map {
                 JSONObject().put("name_en", it.nameEn).put("food_id", it.foodId).put("grams", it.grams).put("kcal", it.kcal)

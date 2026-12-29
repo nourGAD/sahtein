@@ -180,7 +180,8 @@ export function createHandler(cfg, store, gemini = callGemini, groups = new Memo
           ? body.answers.filter((a) => a && typeof a === 'object').slice(0, 3).map((a) => ({ question: String(a.question || '').slice(0, 160), answer: String(a.answer || '').slice(0, 80) }))
           : [];
         const previous = isRefine && Array.isArray(body.previous) ? body.previous.slice(0, 15) : null;
-        const userText = buildUserText({ mode, text, mealName: String(body.meal || '').slice(0, 40), answers, previous });
+        const kind = body.kind === 'label' ? 'label' : 'meal';
+        const userText = buildUserText({ mode, text, mealName: String(body.meal || '').slice(0, 40), answers, previous, kind });
         const hasFallback = cfg.fallbackModel && cfg.fallbackModel !== 'none' && cfg.fallbackModel !== cfg.model;
         try {
           raw = await gemini({
