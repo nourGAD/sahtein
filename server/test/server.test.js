@@ -335,3 +335,22 @@ test('label photos get the nutrition-label instructions', async () => {
   const m = buildUserText({ mode: 'photo', text: '', mealName: 'lunch' });
   assert.ok(m.startsWith('Analyse the meal'));
 });
+
+test('ping records platform and admin stats count it', async () => {
+  const { handleUsers, MemoryUsers } = await import('../src/users.js');
+  const users = new MemoryUsers();
+  const out = [];
+  const send = (res, code, body) => out.push([code, body]);
+  const deps = { readJson: async (r) => r.body, send, cfg: { userLimit: 8, globalLimit: 900, adminCode: '' }, aiUsedToday: async () => 0 };
+  const req = (method, body) => ({ method, body });
+  await handleUsers(req('POST', { platform: 'ios', version: '1.1.0', lang: 'ar' }), {}, new URL('http://x/v1/me/ping'), 'k1', users, deps);
+  await handleUsers(req('POST', { platform: 'android', version: '1.1.0', lang: 'en' }), {}, new URL('http://x/v1/me/ping'), 'k2', users, deps);
+  await users.put('k1', { admin: true });
+  await handleUsers(req('GET', {}), {}, new URL('http://x/v1/admin/stats'), 'k1', users, deps);
+  const stats = out.at(-1)[1];
+  assert.equal(stats.active30, 2);
+  assert.equal(stats.new7, 2);
+  assert.equal(stats.byPlatform.ios, 1);
+  assert.equal(stats.byPlatform.android, 1);
+  assert.equal(stats.byVersion[0].users, 2);
+});

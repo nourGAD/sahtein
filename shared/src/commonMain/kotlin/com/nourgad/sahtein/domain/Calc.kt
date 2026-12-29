@@ -49,6 +49,7 @@ object Calc {
         activity: Activity,
         paceKgWeek: Double,
         today: LocalDate = Platform.today(),
+        style: DietStyle = DietStyle.BALANCED,
     ): Plan {
         val age = age(birthYear, today)
         val bmr = bmr(female, weightKg, heightCm, age)
@@ -66,9 +67,7 @@ object Calc {
         val weeks = if (realPace > 0.01) (weightKg - goalKg) / realPace else null
         val goalDate = weeks?.let { today.plus(DatePeriod(days = (it * 7).roundToInt())) }
 
-        val protein = 1.8 * min(goalKg, weightKg).coerceAtLeast(40.0)
-        val fat = target * 0.28 / 9.0
-        val carbs = max(0.0, (target - protein * 4 - fat * 9) / 4.0)
+        val (protein, carbs, fat) = DietStyle.macros(if (under18) DietStyle.BALANCED else style, target, min(goalKg, weightKg))
         return Plan(
             bmr = bmr.roundToInt(),
             tdee = tdee.roundToInt(),
@@ -151,4 +150,53 @@ object Verdicts {
     /** Whole-day status: within ±10% of target and not below the floor. */
     fun dayOnTarget(eaten: Double, target: Int, floor: Int): Boolean =
         eaten >= floor && eaten in target * 0.9..target * 1.1
+}
+
+/** How the day's calories are split between protein, carbs and fat. */
+enum class DietStyle(val label: Tx, val note: Tx) {
+    BALANCED(Tx("Balanced", "متوازن"), Tx("Protein 1.8 g/kg, fat 28%, the rest carbs.", "بروتين ١.٨ جم لكل كيلو، دهون ٢٨٪، والباقي كارب.")),
+    HIGH_PROTEIN(Tx("High protein", "بروتين عالي"), Tx("For muscle building: protein 2.2 g/kg, fat 25%.", "لبناء العضل: بروتين ٢.٢ جم لكل كيلو، دهون ٢٥٪.")),
+    LOW_CARB(Tx("Low carb", "كارب قليل"), Tx("Carbs 25% of calories, protein 1.8 g/kg, the rest fat.", "الكارب ٢٥٪ من السعرات، بروتين ١.٨ جم لكل كيلو، والباقي دهون.")),
+    KETO(Tx("Keto", "كيتو"), Tx("Carbs under 25 g a day, moderate protein, most calories from fat.", "كارب أقل من ٢٥ جم في اليوم، بروتين معتدل، ومعظم السعرات من الدهون."));
+
+    companion object {
+        /** Grams of protein, carbs and fat for [kcal], with protein based on [refKg]. */
+        fun macros(style: DietStyle, kcal: Double, refKg: Double): Triple<Double, Double, Double> {
+            val kg = refKg.coerceAtLeast(40.0)
+            return when (style) {
+                BALANCED -> { val p = 1.8 * kg; val f = kcal * 0.28 / 9; Triple(p, max(0.0, (kcal - p * 4 - f * 9) / 4), f) }
+                HIGH_PROTEIN -> { val p = 2.2 * kg; val f = kcal * 0.25 / 9; Triple(p, max(0.0, (kcal - p * 4 - f * 9) / 4), f) }
+                LOW_CARB -> { val p = 1.8 * kg; val c = kcal * 0.25 / 4; Triple(p, c, max(0.0, (kcal - p * 4 - c * 4) / 9)) }
+                KETO -> { val p = 1.6 * kg; val c = 25.0; Triple(p, c, max(0.0, (kcal - p * 4 - c * 4) / 9)) }
+            }
+        }
+
+        fun from(name: String?) = entries.firstOrNull { it.name == name } ?: BALANCED
+    }
+}
+
+object KetoGuide {
+    val eat = listOf(
+        Tx("Eggs, meat, chicken, fish, liver", "بيض، لحمة، فراخ، سمك، كبدة"),
+        Tx("Cheese (roumi, cheddar, halloumi, mesh), full-fat labneh and yogurt", "جبن (رومي، شيدر، حلوم، مش)، لبنة وزبادي كامل الدسم"),
+        Tx("Leafy greens, cucumber, zucchini, cauliflower, broccoli, peppers", "خضار ورقي، خيار، كوسة، قرنبيط، بروكلي، فلفل"),
+        Tx("Olive oil, butter, ghee, avocado, olives", "زيت زيتون، زبدة، سمنة، أفوكادو، زيتون"),
+        Tx("Nuts and seeds in small handfuls (walnuts, almonds, pumpkin seeds)", "مكسرات وبذور بكميات صغيرة (عين جمل، لوز، لب أبيض)"),
+    )
+    val avoid = listOf(
+        Tx("Bread, rice, pasta, koshary, feteer and oats", "العيش، الرز، المكرونة، الكشري، الفطير، الشوفان"),
+        Tx("Sugar, juices, soft drinks, sweets and Ramadan desserts", "السكر، العصاير، الحاجة الساقعة، الحلويات وحلويات رمضان"),
+        Tx("Potatoes, sweet potatoes, beans, foul and lentils (high carb)", "البطاطس، البطاطا، الفاصوليا، الفول والعدس (كارب عالي)"),
+        Tx("Most fruit (a few berries are OK)", "معظم الفاكهة (شوية فراولة أو توت ممكن)"),
+    )
+    val tips = listOf(
+        Tx("The first 3–7 days can bring headache and tiredness (\"keto flu\"). Drink plenty of water and get enough salt, potassium and magnesium.",
+            "أول ٣–٧ أيام ممكن يجيلك صداع وتعب (\"إنفلونزا الكيتو\"). اشرب ماية كتير وخد كفايتك من الملح والبوتاسيوم والمغنيسيوم."),
+        Tx("Count net carbs: carbs minus fibre. Keep them under about 25 g a day.", "احسب الكارب الصافي: الكارب ناقص الألياف. خليه أقل من حوالي ٢٥ جم في اليوم."),
+        Tx("Calories still count: keto works best when you stay within your daily target.", "السعرات لسه مهمة: الكيتو بيشتغل أحسن لما تفضل في حدود هدفك اليومي."),
+    )
+    val warning = Tx(
+        "Keto isn't for everyone. Ask your doctor first if you have diabetes, kidney, liver or heart problems, take medicine, are pregnant or breastfeeding. Not for people under 18.",
+        "الكيتو مش مناسب للكل. اسأل دكتورك الأول لو عندك سكر أو مشاكل في الكلى أو الكبد أو القلب، أو بتاخد أدوية، أو حامل أو مرضعة. ومش للي تحت ١٨ سنة.",
+    )
 }

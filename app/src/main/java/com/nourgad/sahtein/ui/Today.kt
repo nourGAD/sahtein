@@ -238,6 +238,7 @@ fun MealCard(
         } else {
             Spacer(Modifier.height(6.dp))
             mine.forEach { LogRow(it, lang, onDelete) }
+            MealMacros(mine.sumOf { it.kcal }, mine.sumOf { it.protein }, mine.sumOf { it.carbs }, mine.sumOf { it.fat })
             Spacer(Modifier.height(8.dp))
             VerdictView(verdict)
         }
@@ -249,8 +250,10 @@ fun LogRow(log: FoodLog, lang: LangCtx, onDelete: ((FoodLog) -> Unit)?) {
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(log.displayName(lang.arabic), style = MaterialTheme.typography.bodyMedium)
-            if (log.foodId != "custom") Text("${fmt(log.qty)} ${Units.label(log.unit, lang)}", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text((if (log.foodId != "custom") "${fmt(log.qty)} ${Units.label(log.unit, lang)} · " else "") +
+                lang.pick("P ${log.protein.roundToInt()} · C ${log.carbs.roundToInt()} · F ${log.fat.roundToInt()}",
+                    "ب ${log.protein.roundToInt()} · ك ${log.carbs.roundToInt()} · د ${log.fat.roundToInt()}"),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Text("${log.kcal.roundToInt()}", fontWeight = FontWeight.SemiBold)
         if (onDelete != null) {

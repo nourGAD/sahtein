@@ -121,6 +121,19 @@ export async function handleUsers(req, res, url, key, users, deps) {
     });
     return true;
   }
+  // Anonymous "app opened" signal so the admin can see how many people use the app (no name, no content).
+  if (path === '/v1/me/ping' && req.method === 'POST') {
+    const u = (await users.get(key)) || {};
+    const platform = ['android', 'ios'].includes(body.platform) ? body.platform : 'other';
+    const now = Date.now();
+    await users.put(key, {
+      lastSeen: now, firstSeen: u.firstSeen || now, platform,
+      appVersion: str(body.version, 20), lang: body.lang === 'ar' ? 'ar' : 'en',
+      opens: Math.min((u.opens || 0) + 1, 1e6),
+    });
+    send(res, 200, { ok: true });
+    return true;
+  }
   if (path === '/v1/me/sync' && req.method === 'POST') {
     const shareAdmin = !!body.shareAdmin;
     const shareMeals = !!body.shareMeals;
@@ -163,8 +176,13 @@ export async function handleUsers(req, res, url, key, users, deps) {
   if (!me?.admin) { send(res, 403, { error: 'not_admin' }); return true; }
 
   if (path === '/v1/admin/stats' && req.method === 'GET') {
-    const all = await users.list(1000);
+    const all = await users.list(5000);
     const now = Date.now();
+    const count = (pick) => { const m = new Map(); for (const [, u] of all) { const k = pick(u); if (k) m.set(k, (m.get(k) || 0) + 1); } return m; };
+    const recent = all.filter(([, u]) => now - (u.lastSeen || 0) < 30 * 86400e3).map(([k, u]) => [k, u]);
+    const byPlatform = Object.fromEntries(count((u) => (now - (u.lastSeen || 0) < 30 * 86400e3 ? u.platform || 'android' : null)));
+    const byVersion = [...count((u) => (now - (u.lastSeen || 0) < 30 * 86400e3 ? u.appVersion : null)).entries()]
+      .sort((a, b) => b[1] - a[1]).slice(0, 5).map(([version, users]) => ({ version, users }));
     const foods = new Map();
     for (const [, u] of all) {
       if (!u.shareAdmin) continue;
@@ -177,6 +195,10 @@ export async function handleUsers(req, res, url, key, users, deps) {
       users: all.length,
       active1: all.filter(([, u]) => now - (u.lastSeen || 0) < 86400e3).length,
       active7: all.filter(([, u]) => now - (u.lastSeen || 0) < 7 * 86400e3).length,
+      active30: recent.length,
+      new7: all.filter(([, u]) => u.firstSeen && now - u.firstSeen < 7 * 86400e3).length,
+      byPlatform, byVersion,
+      arabic: recent.filter(([, u]) => u.lang === 'ar').length,
       sharing: all.filter(([, u]) => u.shareAdmin).length,
       admins: all.filter(([, u]) => u.admin).length,
       aiToday: await aiUsedToday(),

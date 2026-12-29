@@ -242,9 +242,15 @@ fun AdminScreen(vm: AppVM, padding: PaddingValues, onUser: (String) -> Unit) {
                 if (st == null) {
                     if (vm.adminBusy.value) CircularProgressIndicator() else Text(tr(S.friendsOffline))
                 } else {
+                    val ll = LocalLang.current
                     StatRow(tr(S.adminUsers), "${st.users}")
                     StatRow(tr(S.adminActive1), "${st.active1}")
                     StatRow(tr(S.adminActive7), "${st.active7}")
+                    StatRow(ll.pick("Active in 30 days", "نشطين آخر ٣٠ يوم"), "${st.active30}")
+                    StatRow(ll.pick("New this week", "جداد الأسبوع ده"), "${st.new7}")
+                    StatRow(ll.pick("Android / iPhone (30 days)", "أندرويد / آيفون (٣٠ يوم)"), "${st.android} / ${st.ios}")
+                    StatRow(ll.pick("Using Arabic", "بيستخدموا العربي"), "${st.arabic}")
+                    st.versions.forEach { (v, n) -> StatRow(ll.pick("Version $v", "نسخة $v"), "$n") }
                     StatRow(tr(S.adminSharing), "${st.sharing}")
                     StatRow(tr(S.adminAiToday), "${st.aiToday} / ${st.aiDailyLimit}")
                     StatRow(tr(S.adminAdmins), "${st.admins}")

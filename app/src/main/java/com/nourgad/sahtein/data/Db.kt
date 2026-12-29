@@ -34,10 +34,12 @@ data class Profile(
     val summaryMinute: Int = 22 * 60,
     val workoutAddBackPct: Int = 0,
     val startEpochDay: Long,
+    @androidx.room.ColumnInfo(defaultValue = "BALANCED") val dietStyle: String = "BALANCED",
 ) {
     fun plan(): Plan = Calc.plan(
         female, birthYear, heightCm, currentWeight, goalWeight,
         Activity.entries[activity.coerceIn(0, Activity.entries.size - 1)], paceKgWeek,
+        style = com.nourgad.sahtein.domain.DietStyle.from(dietStyle),
     )
 }
 
@@ -364,9 +366,9 @@ interface AppDao {
         Profile::class, MealSlot::class, FoodLog::class, WeightEntry::class, WorkoutSession::class, SetLog::class,
         WaterLog::class, Supplement::class, SupplementLog::class, Measurement::class, Recipe::class, RecipeItem::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): AppDao

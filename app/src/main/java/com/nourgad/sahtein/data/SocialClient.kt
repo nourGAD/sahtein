@@ -22,6 +22,8 @@ data class FeedMeal(val name: String, val me: Boolean, val day: String, val slot
 data class AdminStats(
     val users: Int, val active1: Int, val active7: Int, val sharing: Int, val admins: Int,
     val aiToday: Int, val aiDailyLimit: Int, val topFoods: List<Pair<String, Int>>,
+    val active30: Int = 0, val new7: Int = 0, val android: Int = 0, val ios: Int = 0, val arabic: Int = 0,
+    val versions: List<Pair<String, Int>> = emptyList(),
 )
 
 data class AdminUser(
@@ -58,6 +60,10 @@ class SocialClient(private val context: Context) {
     }
 
     suspend fun sync(body: JSONObject): Boolean = post("/v1/me/sync", body) != null
+
+    /** Anonymous "app opened" signal for the admin usage numbers. */
+    suspend fun ping(version: String, arabic: Boolean): Boolean =
+        post("/v1/me/ping", JSONObject().put("platform", "android").put("version", version).put("lang", if (arabic) "ar" else "en")) != null
     suspend fun markRead(ids: List<String>) = post("/v1/me/read", JSONObject().put("ids", JSONArray(ids)))
     suspend fun deleteShared() = post("/v1/me/delete", JSONObject()) != null
 
@@ -73,6 +79,9 @@ class SocialClient(private val context: Context) {
             j.optInt("users"), j.optInt("active1"), j.optInt("active7"), j.optInt("sharing"), j.optInt("admins"),
             j.optInt("aiToday"), j.optInt("aiDailyLimit"),
             j.optJSONArray("topFoods").objects().map { it.optString("name") to it.optInt("count") },
+            j.optInt("active30"), j.optInt("new7"),
+            j.optJSONObject("byPlatform")?.optInt("android") ?: 0, j.optJSONObject("byPlatform")?.optInt("ios") ?: 0, j.optInt("arabic"),
+            j.optJSONArray("byVersion").objects().map { it.optString("version") to it.optInt("users") },
         )
     }
 

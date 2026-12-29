@@ -1,5 +1,6 @@
 package com.nourgad.sahtein.ui
 
+import com.nourgad.sahtein.domain.ketoFriendly
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -166,9 +167,11 @@ private fun SearchTab(onPick: (Food) -> Unit, onBarcode: (com.nourgad.sahtein.da
                 Row(Modifier.fillMaxWidth().clickable { onPick(f) }.padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(f.name(lang))
+                        Text(f.name(lang) + if (f.ketoFriendly()) "  🥑" else "")
                         val (u, g) = f.units.first()
-                        Text("1 ${Units.label(u, lang)} ≈ ${(f.kcal * g / 100).roundToInt()} ${tr(S.kcal)}",
+                        Text("1 ${Units.label(u, lang)} ≈ ${(f.kcal * g / 100).roundToInt()} ${tr(S.kcal)} · " +
+                            lang.pick("P ${(f.p * g / 100).roundToInt()} · C ${(f.c * g / 100).roundToInt()} · F ${(f.f * g / 100).roundToInt()}",
+                                "ب ${(f.p * g / 100).roundToInt()} · ك ${(f.c * g / 100).roundToInt()} · د ${(f.f * g / 100).roundToInt()}"),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.primary)

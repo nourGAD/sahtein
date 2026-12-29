@@ -119,6 +119,10 @@ fun SettingsScreen(vm: AppVM, profile: Profile, padding: PaddingValues, onOpen: 
                 Segmented(listOf(0.25 to "0.25", 0.5 to "0.5", 0.75 to "0.75"), profile.paceKgWeek, { save(profile.copy(paceKgWeek = it)) })
             }
         }
+        item {
+            DietStyleCard(com.nourgad.sahtein.domain.DietStyle.from(profile.dietStyle), profile.plan(), profile.plan().under18,
+                onPick = { save(profile.copy(dietStyle = it.name)) })
+        }
         item { SectionTitle(tr(S.mealsAndReminders)) }
         item {
             AppCard {

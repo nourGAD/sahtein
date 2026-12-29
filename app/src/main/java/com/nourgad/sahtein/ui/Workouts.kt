@@ -202,6 +202,14 @@ fun ExerciseScreen(id: String, padding: PaddingValues, onLogThis: (Exercise) -> 
             }
         }
         item { MuscleFocusCard(e.muscle) }
+        com.nourgad.sahtein.domain.Progression.alternatives(e).takeIf { it.isNotEmpty() }?.let { alt ->
+            item {
+                AppCard {
+                    Text(lang.pick("Alternatives", "البدائل"), fontWeight = FontWeight.SemiBold)
+                    alt.forEach { Text("• ${tr(it.name)} · ${tr(it.equipment)}", Modifier.padding(top = 4.dp)) }
+                }
+            }
+        }
         item {
             AppCard {
                 StatRow(tr(S.equipment), tr(e.equipment))
@@ -294,15 +302,26 @@ fun ActiveWorkoutScreen(vm: AppVM, padding: PaddingValues, onDone: () -> Unit) {
                         TextButton(onClick = { openYoutube(ctx, e, arabic = lang.arabic, search = true) }) { Text(lang.pick("Other videos", "فيديوهات بديلة")) }
                     }
                     val last = vm.lastSets.value[exId].orEmpty()
-                    if (last.isNotEmpty()) Text("${tr(S.previous)}: " + last.joinToString("  ") { "${it.reps}×${fmt(it.weightKg)}" },
+                    val perHand = com.nourgad.sahtein.domain.Progression.isDumbbell(e)
+                    var info by rememberSaveable(exId) { androidx.compose.runtime.mutableStateOf(false) }
+                    TextButton(onClick = { info = !info }, contentPadding = PaddingValues(0.dp)) {
+                        Text(if (info) lang.pick("Hide exercise info ▴", "اخفي معلومات التمرين ▴") else lang.pick("Exercise info ▾", "معلومات التمرين ▾"))
+                    }
+                    if (info) ExerciseInfo(e)
+                    if (last.isNotEmpty()) Text("${tr(S.previous)}: " + last.joinToString("  ") { "${it.reps}×${fmt(it.weightKg)}" } +
+                        if (perHand) lang.pick(" (kg each hand)", " (كجم لكل إيد)") else "",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val lastEntries = last.map { com.nourgad.sahtein.domain.SetEntry(it.reps, it.weightKg) }
+                    SuggestionLine(e, lastEntries)
+                    val doneNow = rows.filter { it.done.value }.mapNotNull { r -> r.reps.value.toIntOrNull()?.let { com.nourgad.sahtein.domain.SetEntry(it, r.kg.value.toDoubleOrNull() ?: 0.0) } }
+                    CompareLine(e, doneNow, lastEntries)
                     rows.forEachIndexed { i, s ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("${i + 1}", Modifier.width(20.dp))
                             OutlinedTextField(s.reps.value, { v -> s.reps.value = v.filter { it.isDigit() }.take(3); vm.persistWorkoutDraft() }, Modifier.weight(1f),
                                 label = { Text(tr(S.reps)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                             OutlinedTextField(s.kg.value, { v -> s.kg.value = v.filter { it.isDigit() || it == '.' }.take(5); vm.persistWorkoutDraft() }, Modifier.weight(1f),
-                                label = { Text(tr(S.kg)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                                label = { Text(if (perHand) lang.pick("kg/hand", "كجم/إيد") else tr(S.kg)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                             Checkbox(checked = s.done.value, onCheckedChange = {
                                 s.done.value = it
                                 vm.persistWorkoutDraft()
@@ -313,6 +332,10 @@ fun ActiveWorkoutScreen(vm: AppVM, padding: PaddingValues, onDone: () -> Unit) {
                     TextButton(onClick = { vm.addSet(exId) }) { Text("+ ${tr(S.addSet)}") }
                 }
             }
+        }
+        item {
+            MuscleLoadCard(com.nourgad.sahtein.domain.Progression.muscleLoad(
+                vm.activeSets.filter { it.done.value }.groupingBy { it.exerciseId }.eachCount()))
         }
         item {
             Spacer(Modifier.height(4.dp))

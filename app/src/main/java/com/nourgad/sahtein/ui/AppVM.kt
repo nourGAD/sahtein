@@ -335,6 +335,13 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     val seenAnnouncement = mutableStateOf(Prefs.seenAnnouncement(app))
     private var syncJob: kotlinx.coroutines.Job? = null
 
+    private var pinged = false
+    fun ping(arabic: Boolean) {
+        if (pinged) return
+        pinged = true
+        viewModelScope.launch { social.ping(com.nourgad.sahtein.BuildConfig.VERSION_NAME, arabic) }
+    }
+
     fun refreshMe() = viewModelScope.launch {
         social.me()?.let { info ->
             me.value = info
