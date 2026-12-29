@@ -28,3 +28,8 @@ actual fun rememberBarcodeScanner(onCode: (String?) -> Unit): BarcodeScanner =
     remember { object : BarcodeScanner { override val available = false; override fun scan() = onCode(null) } }
 
 actual fun requestStoreReview() {}
+
+actual object HealthData {
+    actual val available = false
+    actual fun read(onResult: (steps: Int?, sleepMinutes: Int?) -> Unit) = onResult(null, null)
+}

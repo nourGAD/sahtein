@@ -40,3 +40,10 @@ expect fun rememberBarcodeScanner(onCode: (String?) -> Unit): BarcodeScanner
 
 /** Asks the store to show its rating prompt (the system decides whether to show it). */
 expect fun requestStoreReview()
+
+/** Read-only steps (today) and sleep (last 24 h) from the phone's health app. */
+expect object HealthData {
+    val available: Boolean
+    /** Asks permission the first time, then reads. Calls back on the main thread; null = not allowed / no data. */
+    fun read(onResult: (steps: Int?, sleepMinutes: Int?) -> Unit)
+}

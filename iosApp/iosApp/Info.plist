@@ -24,6 +24,10 @@
 	<true/>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<key>NSHealthShareUsageDescription</key>
+	<string>صحتين بيقرا خطواتك ونومك من Apple Health عشان يعرضهملك جوه التطبيق بس. Sahtein reads your steps and sleep from Apple Health only to show them in the app.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>صحتين مش بيكتب أي بيانات في Apple Health. Sahtein does not write any data to Apple Health.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>صحتين بيستخدم الكاميرا عشان تصوّر أكلك ونحسب سعراته. Sahtein uses the camera to photograph your meal and estimate its calories.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

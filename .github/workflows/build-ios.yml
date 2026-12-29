@@ -124,6 +124,11 @@ jobs:
             > "$RUNNER_TEMP/archive.log" 2>&1 \
             || { grep -E "error:|error -|Error Domain|requires a provisioning|No profiles|No Account" "$RUNNER_TEMP/archive.log" | sort -u | head -60; tail -30 "$RUNNER_TEMP/archive.log"; exit 1; }
 
+          # The archive is unsigned; give the app its entitlements (Apple Health) with an ad-hoc signature
+          # so the App Store signing during export keeps them.
+          APP=$(ls -d "$RUNNER_TEMP/Sahtein.xcarchive/Products/Applications/"*.app | head -1)
+          codesign --force --sign - --entitlements iosApp/iosApp/iosApp.entitlements --timestamp=none "$APP"
+
           cat > "$RUNNER_TEMP/export.plist" <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

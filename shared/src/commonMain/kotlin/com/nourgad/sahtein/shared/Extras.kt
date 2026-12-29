@@ -418,3 +418,34 @@ internal fun FriendsScreen(api: FriendsApi, store: LocalStore, today: Long, entr
         }
     }
 }
+
+@Composable
+internal fun HealthCard() {
+    if (!HealthData.available) return
+    val l = LocalLang.current
+    var steps by remember { mutableStateOf<Int?>(null) }
+    var sleep by remember { mutableStateOf<Int?>(null) }
+    var asked by remember { mutableStateOf(false) }
+    AppCard {
+        Text("❤️ " + l.pick("Apple Health", "Apple Health"), style = MaterialTheme.typography.titleMedium)
+        Text(l.pick("Read-only: today's steps and last night's sleep. Stays on your phone.", "قراءة بس: خطوات النهارده ونوم امبارح. البيانات بتفضل على موبايلك."),
+            style = MaterialTheme.typography.bodySmall)
+        if (asked) Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            listOf(
+                (steps?.toString() ?: "—") to l.pick("steps today", "خطوة النهارده"),
+                (sleep?.let { "${it / 60}h ${it % 60}m" } ?: "—") to l.pick("sleep", "نوم"),
+            ).forEach { (v, label) ->
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(v, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+                    Text(label, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+        OutlinedButton(onClick = { HealthData.read { st, sl -> steps = st; sleep = sl; asked = true } }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            Text(if (asked) l.pick("Refresh", "حدّث") else l.pick("Connect Apple Health", "اربط Apple Health"))
+        }
+        if (asked && steps == null && sleep == null) Text(
+            l.pick("No data yet. If you denied access, allow it in Settings › Health › Data Access › Sahtein.", "مفيش بيانات. لو رفضت الإذن، افتحه من الإعدادات › الصحة › الوصول للبيانات › صحتين."),
+            style = MaterialTheme.typography.bodySmall)
+    }
+}

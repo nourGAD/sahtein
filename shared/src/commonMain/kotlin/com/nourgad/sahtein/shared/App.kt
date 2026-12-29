@@ -246,6 +246,7 @@ private fun TodayScreen(
         item { WaterCard(saved, today) }
         item { WeightGoalCard(saved, today, profile.weightKg, profile.goalKg, plan) { currentKg = it } }
         item { FastingCard(store) }
+        item { HealthCard() }
         item { ReportsCard(today, all, plan, saved) }
         if (entries.isNotEmpty()) item { SectionTitle(l.pick("Today's food", "أكل النهارده")) }
         items(entries) { e ->
