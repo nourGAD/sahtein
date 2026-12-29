@@ -254,7 +254,7 @@ internal fun ReportsCard(today: Long, entries: List<LogEntry>, plan: Plan, saved
     }
 }
 
-private val backupSkip = setOf("install_id")
+private val backupSkip = setOf("install_id", "acct_token", "acct_name", "acct_email", "acct_backup_at", "review_asked")
 
 internal fun backupJson(store: LocalStore): String = buildJsonObject {
     put("app", "sahtein"); put("version", 1)

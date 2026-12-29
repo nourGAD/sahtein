@@ -111,6 +111,13 @@ class SocialClient(private val context: Context) {
         return post("/v1/admin/users/$code", b) != null
     }
 
+    /** Signed-in accounts (admin only): total and the most recent ones (name, email, platform, last seen). */
+    suspend fun accounts(): Pair<Int, List<List<String>>>? = get("/v1/admin/accounts")?.let { j ->
+        j.optInt("total") to j.optJSONArray("accounts").objects().map {
+            listOf(it.optString("name"), it.optString("email"), it.optString("provider"), it.optString("platform"), it.optLong("lastSeen").toString())
+        }
+    }
+
     suspend fun announce(ar: String, en: String): Boolean = post("/v1/admin/announce", JSONObject().put("ar", ar).put("en", en)) != null
 
     // ---------- helpers ----------

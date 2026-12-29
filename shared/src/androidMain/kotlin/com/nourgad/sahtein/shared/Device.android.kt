@@ -35,3 +35,10 @@ actual object HealthData {
 }
 
 actual fun appVersion(): String = ""
+
+actual object AppleSignIn {
+    actual val available = false
+    actual fun start(onResult: (idToken: String?, name: String?) -> Unit) = onResult(null, null)
+}
+
+actual fun webAuth(url: String, callbackScheme: String, onResult: (String?) -> Unit) = onResult(null)

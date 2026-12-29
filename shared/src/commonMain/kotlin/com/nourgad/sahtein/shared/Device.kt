@@ -50,3 +50,12 @@ expect object HealthData {
 
 /** The app's version name, e.g. "1.2.0". */
 expect fun appVersion(): String
+
+/** Native "Sign in with Apple". Calls back with the identity token (and name the first time), or nulls. */
+expect object AppleSignIn {
+    val available: Boolean
+    fun start(onResult: (idToken: String?, name: String?) -> Unit)
+}
+
+/** Opens a secure browser sheet for [url] and returns the redirect URL that uses [callbackScheme], or null. */
+expect fun webAuth(url: String, callbackScheme: String, onResult: (String?) -> Unit)

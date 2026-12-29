@@ -107,7 +107,7 @@ fun SahteinApp(initialTab: Tab = Tab.TODAY) {
     val ai = remember { AiApi(store) }
     val friendsApi = remember { FriendsApi(ai) }
     remember { com.nourgad.sahtein.domain.RecipeBook.publish(com.nourgad.sahtein.domain.RecipeBook.decode(store.get("recipes_v1"))); 0 }
-    LaunchedEffect(Unit) { ai.ping(appVersion(), arabic) }
+    LaunchedEffect(Unit) { ai.ping(appVersion(), arabic); runCatching { AccountApi(store, ai).autoBackupIfDue() } }
     val saved = remember { Saved(store) }
     var restoreTick by remember { mutableStateOf(0) }
     fun reloadAll() {
@@ -442,6 +442,7 @@ private fun PlanScreen(p: Profile, plan: Plan, store: LocalStore, today: Long, o
                 StatRow(l.pick("Activity", "الحركة"), l.t(p.activity.label))
             }
         }
+        item { AccountCardIos(remember { AccountApi(store, AiApi(store)) }, onRestored) }
         item { RemindersCard(store) }
         item { BackupCard(store, today, onRestored) }
         item { OutlinedButton(onClick = onReset, modifier = Modifier.fillMaxWidth()) { Text(l.pick("Edit my details", "عدّل بياناتي")) } }

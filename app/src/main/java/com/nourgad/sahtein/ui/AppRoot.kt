@@ -89,7 +89,11 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
 
     // Open the AI tab first while AI is available; otherwise go straight to normal search.
     fun defaultTab(): Int = if (!vm.ai.configured || vm.aiQuota.value?.available == false) 1 else 0
-    LaunchedEffect(Unit) { vm.refreshQuota(); vm.ping(lang.arabic) }
+    val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    LaunchedEffect(Unit) {
+        vm.refreshQuota(); vm.ping(lang.arabic)
+        runCatching { com.nourgad.sahtein.data.AccountClient(appCtx).autoBackupIfDue() }
+    }
 
     LaunchedEffect(openRequest, slots) {
         val req = openRequest ?: return@LaunchedEffect

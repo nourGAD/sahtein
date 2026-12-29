@@ -362,3 +362,38 @@ test('app signature is a stable HMAC of the install id', async () => {
   assert.equal(appSignature(id, 'k').length, 32);
   assert.notEqual(appSignature(id, 'k'), appSignature(id, 'k2'));
 });
+
+test('sign-in verifies the ID token and stores a backup per account', async () => {
+  const crypto = await import('node:crypto');
+  const { handleAuth, MemoryAccounts, verifyIdToken } = await import('../src/auth.js');
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'k1', alg: 'RS256' };
+  const fetchImpl = async () => ({ ok: true, json: async () => ({ keys: [jwk] }) });
+  const mk = (claims) => {
+    const h = Buffer.from(JSON.stringify({ alg: 'RS256', kid: 'k1' })).toString('base64url');
+    const b = Buffer.from(JSON.stringify(claims)).toString('base64url');
+    return `${h}.${b}.` + crypto.sign('RSA-SHA256', Buffer.from(`${h}.${b}`), privateKey).toString('base64url');
+  };
+  const good = mk({ iss: 'https://accounts.google.com', aud: 'web-id', sub: '42', email: 'a@b.c', exp: Math.floor(Date.now() / 1000) + 600 });
+  await verifyIdToken('google', good, ['web-id'], { fetchImpl });
+  await assert.rejects(verifyIdToken('google', good, ['other'], { fetchImpl }));
+  await assert.rejects(verifyIdToken('google', good.slice(0, -4) + 'AAAA', ['web-id'], { fetchImpl }));
+
+  const accounts = new MemoryAccounts();
+  const out = [];
+  const deps = { readJson: async (r) => r.body, send: (res, c, b) => out.push([c, b]), cfg: { googleClientIds: ['web-id'], appleAudiences: [], sessionSecret: 's' }, isAdmin: async () => true, fetchImpl };
+  const call = (method, path, body, token) => handleAuth({ method, body, headers: token ? { authorization: 'Bearer ' + token } : {} }, {}, new URL('http://x' + path), 'inst', accounts, deps);
+  await call('POST', '/v1/auth/google', { idToken: good, platform: 'android' });
+  const [code, signIn] = out.at(-1);
+  assert.equal(code, 200);
+  assert.equal(signIn.account.email, 'a@b.c');
+  await call('POST', '/v1/account/backup', { platform: 'android', data: '{"hello":"world"}' }, signIn.token);
+  await call('GET', '/v1/account/backup?platform=android', {}, signIn.token);
+  assert.equal(out.at(-1)[1].data, '{"hello":"world"}');
+  await call('GET', '/v1/account', {}, 'forged.token');
+  assert.equal(out.at(-1)[0], 401);
+  await call('GET', '/v1/admin/accounts', {});
+  assert.equal(out.at(-1)[1].total, 1);
+  await call('POST', '/v1/account/delete', {}, signIn.token);
+  assert.equal(await accounts.count(), 0);
+});

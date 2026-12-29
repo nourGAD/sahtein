@@ -36,6 +36,9 @@ android {
         versionCode = (project.findProperty("VERSION_CODE") as String?)?.toIntOrNull() ?: 1
         versionName = (project.findProperty("VERSION_NAME") as String?) ?: "0.7.0"
         buildConfigField("String", "AI_BASE_URL", "\"$aiBaseUrl\"")
+        // Web OAuth client ID from Google Cloud (used by "Sign in with Google"); empty hides the button.
+        val googleWebClientId = (project.findProperty("GOOGLE_WEB_CLIENT_ID") as String?) ?: ""
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
     }
 
     signingConfigs {
@@ -80,6 +83,9 @@ room {
 
 dependencies {
     implementation(project(":shared"))
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     testImplementation("junit:junit:4.13.2")
     val composeBom = platform("androidx.compose:compose-bom:2025.06.01")
     implementation(composeBom)

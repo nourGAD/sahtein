@@ -22,6 +22,13 @@ object Backup {
         j.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
 
     suspend fun export(context: Context, uri: Uri) = withContext(Dispatchers.IO) {
+        val text = exportJson(context)
+        context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+            ?: error("cannot open file")
+    }
+
+    /** The whole backup as JSON text (also used for the cloud backup of signed-in users). */
+    suspend fun exportJson(context: Context): String = withContext(Dispatchers.IO) {
         val dao = AppDb.get(context).dao()
         val root = JSONObject().put("app", "sahtein").put("version", VERSION).put("exportedAt", System.currentTimeMillis())
         dao.profileNow()?.let { p ->
@@ -69,8 +76,7 @@ object Backup {
             JSONObject().put("id", it.id).put("recipeId", it.recipeId).put("foodId", it.foodId).put("name", it.name).put("qty", it.qty)
                 .put("unit", it.unit).put("grams", it.grams).put("kcal", it.kcal).put("protein", it.protein).put("carbs", it.carbs).put("fat", it.fat)
         })
-        context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(root.toString().toByteArray(Charsets.UTF_8)) }
-            ?: error("cannot open file")
+        root.toString()
     }
 
     /** Replaces everything on this phone with the backup. Returns false if the file isn't a Sahtein backup. */
@@ -87,6 +93,11 @@ object Backup {
             }
             out.toString(Charsets.UTF_8.name())
         } ?: return@withContext false
+        importJson(context, text)
+    }
+
+    /** Replaces everything on this phone with the backup text. */
+    suspend fun importJson(context: Context, text: String): Boolean = withContext(Dispatchers.IO) {
         val root = try { JSONObject(text) } catch (_: Exception) { return@withContext false }
         if (root.optString("app") != "sahtein" || root.optInt("version", -1) !in 1..VERSION) return@withContext false
         // Reject incomplete or newer backups before clearing any local data.

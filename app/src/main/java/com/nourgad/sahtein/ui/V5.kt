@@ -261,6 +261,17 @@ fun AdminScreen(vm: AppVM, padding: PaddingValues, onUser: (String) -> Unit) {
                     androidx.compose.material3.LinearProgressIndicator(progress = { usage }, modifier = Modifier.fillMaxWidth())
                     Text(l.pick("Active in last 7 days: ${st.active7} / ${st.users}", "نشطين آخر ٧ أيام: ${st.active7} / ${st.users}"))
                     TextButton(onClick = { vm.loadAdmin(q) }) { Text(l.pick("Refresh dashboard", "حدّث اللوحة")) }
+                    val actx = androidx.compose.ui.platform.LocalContext.current
+                    var accts by remember { mutableStateOf<Pair<Int, List<List<String>>>?>(null) }
+                    LaunchedEffect(Unit) { accts = com.nourgad.sahtein.data.SocialClient(actx).accounts() }
+                    accts?.let { (total, list) ->
+                        Spacer(Modifier.height(6.dp))
+                        Text(l.pick("Signed-in accounts: $total", "الحسابات المسجّلة: $total"), fontWeight = FontWeight.SemiBold)
+                        list.take(50).forEach { a ->
+                            val ago = ((System.currentTimeMillis() - (a[4].toLongOrNull() ?: 0)) / 86_400_000L).toInt()
+                            Text("• ${a[0].ifBlank { "—" }} · ${a[1]} · ${a[3]} · " + l.pick("${ago}d ago", "من $ago يوم"), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                     if (st.topFoods.isNotEmpty()) {
                         Spacer(Modifier.height(6.dp))
                         Text(tr(S.adminTopFoods), fontWeight = FontWeight.SemiBold)

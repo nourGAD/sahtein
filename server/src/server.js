@@ -7,6 +7,7 @@ import { dayKey, nextReset, MemoryStore, FirestoreStore } from './quota.js';
 import { callGemini, postProcess, buildUserText, QuotaExhaustedError, GeminiTimeoutError } from './gemini.js';
 import { handleGroups, MemoryGroups, FirestoreGroups, memberKey } from './groups.js';
 import { handleUsers, MemoryUsers, FirestoreUsers, aiBonus } from './users.js';
+import { handleAuth, MemoryAccounts, FirestoreAccounts } from './auth.js';
 
 export const config = {
   port: Number(process.env.PORT || 8080),
@@ -28,6 +29,8 @@ export const config = {
   store: process.env.STORE || 'firestore',
   maxBodyBytes: 4 * 1024 * 1024,
   ipPerMinute: Number(process.env.IP_PER_MINUTE || 20),
+  appleAudiences: (process.env.APPLE_AUDIENCES || 'com.nourgad.sahtein').split(',').map((s) => s.trim()).filter(Boolean),
+  googleClientIds: (process.env.GOOGLE_CLIENT_IDS || '').split(',').map((s) => s.trim()).filter(Boolean),
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -113,7 +116,7 @@ function restPayload(cfg, reason, userUsed, limit = cfg.userLimit) {
   };
 }
 
-export function createHandler(cfg, store, gemini = callGemini, groups = new MemoryGroups(), users = new MemoryUsers()) {
+export function createHandler(cfg, store, gemini = callGemini, groups = new MemoryGroups(), users = new MemoryUsers(), accounts = new MemoryAccounts()) {
   return async function handler(req, res) {
     try {
       const url = new URL(req.url, 'http://x');
@@ -125,6 +128,9 @@ export function createHandler(cfg, store, gemini = callGemini, groups = new Memo
       const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
       if (!ipAllowed(ip, cfg.ipPerMinute)) return send(res, 429, { error: 'slow_down', retry_after_s: 60 });
       const day = dayKey(cfg.tz);
+      if (await handleAuth(req, res, url, installId, accounts, {
+        readJson, send, cfg, isAdmin: async () => !!(await users.get(memberKey(installId)))?.admin,
+      })) return;
       if (await handleGroups(req, res, url, installId, groups, readJson, send, users)) return;
       if (await handleUsers(req, res, url, memberKey(installId), users, { readJson, send, cfg, aiUsedToday: () => store.dayCount(day) })) return;
       const userLimit = cfg.userLimit + await aiBonus(users, memberKey(installId));
@@ -247,6 +253,7 @@ async function main() {
   let store;
   let groups;
   let users;
+  let accounts = new MemoryAccounts();
   if (config.store === 'memory') {
     store = new MemoryStore();
     groups = new MemoryGroups();
@@ -257,9 +264,10 @@ async function main() {
     store = new FirestoreStore(db);
     groups = new FirestoreGroups(db);
     users = new FirestoreUsers(db);
+    accounts = new FirestoreAccounts(db);
   }
   if (!config.apiKey) console.warn('GEMINI_API_KEY is not set');
-  http.createServer(createHandler(config, store, callGemini, groups, users)).listen(config.port, () => {
+  http.createServer(createHandler(config, store, callGemini, groups, users, accounts)).listen(config.port, () => {
     console.log(`sahtein-ai listening on ${config.port} (model ${config.model}, global ${config.globalLimit}/day, user ${config.userLimit}/day)`);
   });
 }
