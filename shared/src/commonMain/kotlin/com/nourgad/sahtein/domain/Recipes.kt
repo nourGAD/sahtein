@@ -55,15 +55,15 @@ object RecipeBook {
 
 // ---------------- weekly meal plan ----------------
 
-data class PlanItem(val food: Food, val unit: String, val qty: Double) {
+data class MealPlanItem(val food: Food, val unit: String, val qty: Double) {
     val grams get() = food.gramsFor(unit, qty)
     val kcal get() = food.kcal * grams / 100
     val p get() = food.p * grams / 100
     val c get() = food.c * grams / 100
     val f get() = food.f * grams / 100
 }
-data class PlanMeal(val name: Tx, val items: List<PlanItem>) { val kcal get() = items.sumOf { it.kcal } }
-data class PlanDay(val meals: List<PlanMeal>) { val kcal get() = meals.sumOf { it.kcal } }
+data class MealPlanMeal(val name: Tx, val items: List<MealPlanItem>) { val kcal get() = items.sumOf { it.kcal } }
+data class MealPlanDay(val meals: List<MealPlanMeal>) { val kcal get() = meals.sumOf { it.kcal } }
 
 /**
  * Builds a simple 7-day Egyptian meal plan around the daily target: each meal comes from a set of
@@ -132,16 +132,16 @@ object MealPlanner {
         ),
     )
 
-    fun week(targetKcal: Int, style: DietStyle, seed: Int): List<PlanDay> {
+    fun week(targetKcal: Int, style: DietStyle, seed: Int): List<MealPlanDay> {
         val pool = if (style == DietStyle.KETO) keto else normal
         return (0 until 7).map { day ->
-            PlanDay(mealNames.indices.map { m ->
+            MealPlanDay(mealNames.indices.map { m ->
                 val options = pool[m]
                 val template = options[(day + seed * 3 + m) % options.size]
-                val items = template.mapNotNull { (id, g) -> FoodDb.byId[id]?.let { PlanItem(it, "g", g) } }
+                val items = template.mapNotNull { (id, g) -> FoodDb.byId[id]?.let { MealPlanItem(it, "g", g) } }
                 val base = items.sumOf { it.kcal }.coerceAtLeast(1.0)
                 val scale = (targetKcal * shares[m] / base).coerceIn(0.5, 2.0)
-                PlanMeal(mealNames[m], items.map { it.copy(qty = roundGrams(it.qty * scale)) })
+                MealPlanMeal(mealNames[m], items.map { it.copy(qty = roundGrams(it.qty * scale)) })
             })
         }
     }
@@ -149,7 +149,7 @@ object MealPlanner {
     private fun roundGrams(g: Double) = if (g < 50) (g / 5).roundToInt() * 5.0 else (g / 10).roundToInt() * 10.0
 
     /** Everything to buy for the week, biggest first. */
-    fun shopping(days: List<PlanDay>): List<Pair<Food, Double>> =
+    fun shopping(days: List<MealPlanDay>): List<Pair<Food, Double>> =
         days.flatMap { it.meals }.flatMap { it.items }.groupBy { it.food.id }
             .map { (_, list) -> list.first().food to list.sumOf { it.grams } }
             .sortedByDescending { it.second }
