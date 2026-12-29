@@ -16,6 +16,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.CameraAlt
@@ -114,25 +116,26 @@ fun TodayScreen(
         }
         item { BentoCoach { onOpen("coach") } }
         item {
-            AppCard {
-                Text(lang.pick("Daily overview", "ملخّص يومك"), style = MaterialTheme.typography.titleLarge)
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    CalorieRing(logs.sumOf { it.kcal }.roundToInt(), target)
-                }
-                Spacer(Modifier.height(12.dp))
-                MacroBar(tr(S.protein), logs.sumOf { it.protein }, plan.proteinG, Purple)
-                Spacer(Modifier.height(8.dp))
-                MacroBar(tr(S.carbs), logs.sumOf { it.carbs }, plan.carbsG, Blue)
-                Spacer(Modifier.height(8.dp))
-                MacroBar(tr(S.fat), logs.sumOf { it.fat }, plan.fatG, Amber)
-                if (next != null) {
-                    Spacer(Modifier.height(10.dp))
-                    val mins = next.minuteOfDay - nowMin
-                    Text(
-                        lang.pick("Next: ${next.name} in ${mins / 60}h ${mins % 60}m", "الجاية: ${next.name} بعد ${mins / 60} س ${mins % 60} د"),
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
-                    )
-                }
+            HomeGoalCard(
+                logs.sumOf { it.kcal }.roundToInt(), target,
+                logs.sumOf { it.protein }, plan.proteinG, logs.sumOf { it.carbs }, plan.carbsG, logs.sumOf { it.fat }, plan.fatG,
+                onAddMeal = { onQuick(1) },
+            )
+            if (next != null) {
+                val mins = next.minuteOfDay - nowMin
+                Text(
+                    lang.pick("Next: ${next.name} in ${mins / 60}h ${mins % 60}m", "الجاية: ${next.name} بعد ${mins / 60} س ${mins % 60} د"),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        }
+        item {
+            ActivityCard(null, todaySessions.sumOf { it.kcal }.roundToInt(), todaySessions.size)
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BentoTile(lang.pick("Meal plan", "خطة الأسبوع"), lang.pick("7 days + shopping list", "٧ أيام + قايمة مشتريات"), Icons.Default.CalendarMonth, Modifier.weight(1f)) { onOpen("mealplan") }
+                BentoTile(lang.pick("My recipes", "وصفاتي"), lang.pick("Calories per plate", "سعرات الطبق"), Icons.Default.Restaurant, Modifier.weight(1f), alternate = true) { onOpen("recipes") }
             }
         }
         item {

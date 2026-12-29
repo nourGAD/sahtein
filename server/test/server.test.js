@@ -354,3 +354,11 @@ test('ping records platform and admin stats count it', async () => {
   assert.equal(stats.byPlatform.android, 1);
   assert.equal(stats.byVersion[0].users, 2);
 });
+
+test('app signature is a stable HMAC of the install id', async () => {
+  const { appSignature } = await import('../src/server.js');
+  const id = '123e4567-e89b-42d3-a456-426614174000';
+  assert.equal(appSignature(id, 'k'), appSignature(id.toUpperCase(), 'k'));
+  assert.equal(appSignature(id, 'k').length, 32);
+  assert.notEqual(appSignature(id, 'k'), appSignature(id, 'k2'));
+});

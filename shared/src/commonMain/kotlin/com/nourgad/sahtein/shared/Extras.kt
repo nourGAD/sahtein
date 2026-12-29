@@ -439,7 +439,7 @@ internal fun FriendsScreen(api: FriendsApi, store: LocalStore, today: Long, entr
 }
 
 @Composable
-internal fun HealthCard() {
+internal fun HealthCard(saved: Saved) {
     if (!HealthData.available) return
     val l = LocalLang.current
     var steps by remember { mutableStateOf<Int?>(null) }
@@ -460,7 +460,7 @@ internal fun HealthCard() {
                 }
             }
         }
-        OutlinedButton(onClick = { HealthData.read { st, sl -> steps = st; sleep = sl; asked = true } }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        OutlinedButton(onClick = { HealthData.read { st, sl -> steps = st; sleep = sl; asked = true; saved.store.put("health_on", "1") } }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
             Text(if (asked) l.pick("Refresh", "حدّث") else l.pick("Connect Apple Health", "اربط Apple Health"))
         }
         if (asked && steps == null && sleep == null) Text(

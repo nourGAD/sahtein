@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Home
@@ -141,8 +144,14 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
                     NavigationBarItem(
                         selected = topRoute == "log",
                         onClick = { currentSlot(slots)?.let { nav.navigate("log/${it.id}/${vm.today()}/${defaultTab()}") { launchSingleTop = true } } },
-                        icon = { Icon(Icons.Default.AddCircle, null) },
-                        label = { Text(lang.t(S.log), maxLines = 1) },
+                        icon = {
+                            // Big glowing AI button in the middle of the bar.
+                            androidx.compose.foundation.layout.Box(
+                                Modifier.size(52.dp).background(MaterialTheme.colorScheme.primary, androidx.compose.foundation.shape.CircleShape),
+                                contentAlignment = androidx.compose.ui.Alignment.Center,
+                            ) { Icon(Icons.Default.AutoAwesome, lang.t(S.log), tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(28.dp)) }
+                        },
+                        label = null,
                         colors = bentoNavColors(),
                     )
                     navItem(nav, topRoute, "workouts", Icons.Default.FitnessCenter, lang.t(S.workouts))
@@ -231,6 +240,13 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
                 composable("friends") { FriendsScreen(vm, padding) }
                 composable("admin") { AdminScreen(vm, padding, onUser = { nav.navigate("admin/$it") }) }
                 composable("admin/{code}") { e -> AdminUserScreen(vm, e.arguments?.getString("code") ?: "", padding) }
+                composable("mealplan") {
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    MealPlanScreen(dayTargetNow(vm, profile), com.nourgad.sahtein.domain.DietStyle.from(profile.dietStyle), onShare = { text ->
+                        ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                            .putExtra(android.content.Intent.EXTRA_TEXT, text), null))
+                    }, contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp))
+                }
                 composable("recipes") { RecipesScreen(vm, padding, onEdit = { nav.navigate("recipe/$it") }) }
                 composable("recipe/{id}") { e ->
                     RecipeEditor(vm, e.arguments?.getString("id")?.toLongOrNull() ?: 0L, padding, onDone = { nav.popBackStack() })
@@ -282,6 +298,7 @@ private fun titleFor(route: String, lang: LangCtx): String = when (route) {
     "friends" -> lang.t(S.friendsTitle)
     "admin" -> lang.t(S.adminPanel)
     "recipes", "recipe" -> lang.t(S.recipes)
+    "mealplan" -> lang.pick("Meal plan", "خطة الأسبوع")
     "history", "day" -> lang.t(S.history)
     "week" -> lang.t(S.weeklyReport)
     "log" -> lang.t(S.log)
@@ -291,3 +308,6 @@ private fun titleFor(route: String, lang: LangCtx): String = when (route) {
     "settings" -> lang.t(S.settings)
     else -> lang.t(S.appName)
 }
+
+/** Today's calorie target (plan target; workouts added back are handled on the Today screen). */
+private fun dayTargetNow(vm: AppVM, profile: com.nourgad.sahtein.data.Profile): Int = profile.plan().targetKcal

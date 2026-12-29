@@ -161,6 +161,7 @@ class AiClient(private val context: Context) {
             conn.connectTimeout = 15_000
             conn.readTimeout = 75_000
             conn.setRequestProperty("x-install-id", installId)
+            conn.setRequestProperty("x-sahtein-sig", com.nourgad.sahtein.shared.AppSig.sign(installId))
             conn.setRequestProperty("accept", "application/json")
             if (body != null) {
                 conn.doOutput = true

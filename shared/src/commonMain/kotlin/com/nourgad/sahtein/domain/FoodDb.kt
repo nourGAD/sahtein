@@ -172,12 +172,17 @@ object FoodDb {
 
     private val searchIndex by lazy { all.associateWith { food -> (listOf(food.en, food.ar) + food.synonyms).map(Text::normalize) } }
 
+    /** The user's own foods (saved recipes); set by the app. Searched first. */
+    var custom: List<Food> = emptyList()
+
+    fun find(id: String): Food? = byId[id] ?: custom.firstOrNull { it.id == id }
+
     /** Fuzzy search over names and synonyms in both languages. */
     fun search(query: String, limit: Int = 30): List<Food> {
         val q = Text.normalize(query)
-        if (q.isBlank()) return all.take(limit)
-        return all.mapNotNull { food ->
-            val keys = searchIndex.getValue(food)
+        if (q.isBlank()) return (custom + all).take(limit)
+        return (custom + all).mapNotNull { food ->
+            val keys = searchIndex[food] ?: (listOf(food.en, food.ar) + food.synonyms).map(Text::normalize)
             val score = keys.maxOf { k ->
                 when {
                     k == q -> 100

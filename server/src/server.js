@@ -16,6 +16,9 @@ export const config = {
   fallbackModel: process.env.GEMINI_FALLBACK_MODEL || 'gemini-flash-lite-latest',
   primaryTimeoutMs: Number(process.env.PRIMARY_TIMEOUT_MS || 25000),
   globalLimit: Number(process.env.DAILY_GLOBAL_LIMIT || 300),
+  ipDailyLimit: Number(process.env.IP_DAILY_LIMIT || 200),
+  signingKey: process.env.APP_SIGNING_KEY || '',
+  requireSignature: process.env.REQUIRE_APP_SIGNATURE === 'true',
   userLimit: Number(process.env.PER_USER_LIMIT || 8),
   adminCode: process.env.ADMIN_CODE || '',
   billingEnabled: process.env.PLAY_BILLING_ENABLED === 'true',
@@ -48,6 +51,22 @@ function verify(token, secret) {
 
 // ---------- tiny per-IP rate limiter (per instance) ----------
 const ipHits = new Map();
+// Daily AI calls per network address (high, because mobile carriers share addresses between many people).
+const ipDay = new Map();
+function ipDailyAllowed(ip, day, limit) {
+  if (!limit) return true;
+  const k = `${day}|${ip}`;
+  const n = (ipDay.get(k) || 0) + 1;
+  if (ipDay.size > 100_000) ipDay.clear();
+  ipDay.set(k, n);
+  return n <= limit;
+}
+
+/** Optional app signature: HMAC-SHA256(installId) with APP_SIGNING_KEY, sent as x-sahtein-sig. */
+export function appSignature(installId, key) {
+  return crypto.createHmac('sha256', key).update(installId.toLowerCase()).digest('hex').slice(0, 32);
+}
+
 function ipAllowed(ip, perMinute) {
   const now = Date.now();
   const arr = (ipHits.get(ip) || []).filter((t) => now - t < 60_000);
@@ -152,6 +171,11 @@ export function createHandler(cfg, store, gemini = callGemini, groups = new Memo
       const isAnalyze = req.method === 'POST' && url.pathname === '/v1/analyze';
       const isRefine = req.method === 'POST' && url.pathname === '/v1/refine';
       if (!isAnalyze && !isRefine) return send(res, 404, { error: 'not_found' });
+      if (cfg.signingKey && cfg.requireSignature) {
+        const sig = String(req.headers['x-sahtein-sig'] || '');
+        if (sig !== appSignature(installId, cfg.signingKey)) return send(res, 403, { error: 'update_app' });
+      }
+      if (!ipDailyAllowed(ip, day, cfg.ipDailyLimit)) return send(res, 429, restPayload(cfg, 'network', 0));
 
       const body = await readJson(req, cfg.maxBodyBytes);
       const mode = body.mode === 'photo' ? 'photo' : 'text';

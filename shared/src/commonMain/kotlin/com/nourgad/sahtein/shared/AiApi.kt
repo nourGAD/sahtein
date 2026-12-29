@@ -46,11 +46,18 @@ class AiApi(private val store: LocalStore) {
         expectSuccess = false
     }
 
-    /** Random id per install, used only to count the daily AI limit. */
+    /** Random id per install (UUID format, as the server expects), used only to count the daily AI limit. */
     val installId: String
-        get() = store.get("install_id") ?: buildString {
-            repeat(32) { append("0123456789abcdef"[Random.nextInt(16)]) }
-        }.also { store.put("install_id", it) }
+        get() {
+            val saved = store.get("install_id")
+            if (saved != null && saved.length == 36) return saved
+            // Older builds saved 32 hex digits without dashes: keep the same id, add the dashes.
+            val hex = saved?.takeIf { it.length == 32 && it.all { c -> c in "0123456789abcdef" } }
+                ?: buildString { repeat(32) { append("0123456789abcdef"[Random.nextInt(16)]) } }
+            val id = "${hex.substring(0, 8)}-${hex.substring(8, 12)}-4${hex.substring(13, 16)}-a${hex.substring(17, 20)}-${hex.substring(20, 32)}"
+            store.put("install_id", id)
+            return id
+        }
 
     /** Anonymous "app opened" signal for the admin usage numbers (no name, no content). */
     suspend fun ping(version: String, arabic: Boolean) = runCatching {
@@ -96,7 +103,7 @@ class AiApi(private val store: LocalStore) {
 
     private suspend fun postOnce(path: String, body: JsonObject): AiResult = try {
         val r = client.post(base + path) {
-            header("x-install-id", installId)
+            header("x-install-id", installId); header("x-sahtein-sig", AppSig.sign(installId))
             contentType(ContentType.Application.Json)
             setBody(body.toString())
         }

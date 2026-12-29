@@ -1,6 +1,8 @@
 package com.nourgad.sahtein.shared
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -104,6 +106,7 @@ fun SahteinApp(initialTab: Tab = Tab.TODAY) {
     val lang = LangCtx(arabic, female)
     val ai = remember { AiApi(store) }
     val friendsApi = remember { FriendsApi(ai) }
+    remember { com.nourgad.sahtein.domain.RecipeBook.publish(com.nourgad.sahtein.domain.RecipeBook.decode(store.get("recipes_v1"))); 0 }
     LaunchedEffect(Unit) { ai.ping(appVersion(), arabic) }
     val saved = remember { Saved(store) }
     var restoreTick by remember { mutableStateOf(0) }
@@ -146,13 +149,19 @@ fun SahteinApp(initialTab: Tab = Tab.TODAY) {
                         bottomBar = {
                             NavigationBar {
                                 listOf(
-                                    Triple(Tab.TODAY, Icons.Default.Home, lang.pick("Today", "النهارده")),
-                                    Triple(Tab.FOOD, Icons.Default.Restaurant, lang.pick("Food", "الأكل")),
+                                    Triple(Tab.TODAY, Icons.Default.Home, lang.pick("Today", "الرئيسية")),
                                     Triple(Tab.WORKOUTS, Icons.Default.FitnessCenter, lang.pick("Workouts", "التمارين")),
+                                    Triple(Tab.FOOD, Icons.Default.AutoAwesome, ""),
                                     Triple(Tab.FRIENDS, Icons.Default.EmojiEvents, lang.pick("Friends", "الأصحاب")),
                                     Triple(Tab.PLAN, Icons.Default.Person, lang.pick("My plan", "خطتي")),
                                 ).forEach { (t, icon, label) ->
-                                    NavigationBarItem(selected = tab == t, onClick = { tab = t }, icon = { Icon(icon, null) }, label = { Text(label) })
+                                    if (t == Tab.FOOD) NavigationBarItem(selected = tab == t, onClick = { tab = t }, label = null, icon = {
+                                        // Big AI button in the middle: opens food logging (AI on top).
+                                        Box(Modifier.size(54.dp).background(MaterialTheme.colorScheme.primary, CircleShape), contentAlignment = Alignment.Center) {
+                                            Icon(icon, lang.pick("Log food", "سجّل أكل"), tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(28.dp))
+                                        }
+                                    })
+                                    else NavigationBarItem(selected = tab == t, onClick = { tab = t }, icon = { Icon(icon, null) }, label = { Text(label) })
                                 }
                             }
                         },
@@ -160,7 +169,7 @@ fun SahteinApp(initialTab: Tab = Tab.TODAY) {
                         Box(Modifier.padding(pad)) { key(restoreTick) {
                             when (tab) {
                                 Tab.TODAY -> TodayScreen(p, plan, today, log, saved, store, { tab = Tab.FOOD }) { e -> saveLog(log - e) }
-                                Tab.FOOD -> FoodScreen(ai, today) { added -> saveLog(log + added); tab = Tab.TODAY }
+                                Tab.FOOD -> FoodScreen(ai, today, store, plan, p.style) { added -> saveLog(log + added); tab = Tab.TODAY }
                                 Tab.WORKOUTS -> WorkoutsScreen(saved, today)
                                 Tab.FRIENDS -> FriendsScreen(friendsApi, store, today, log, plan, saved)
                                 Tab.PLAN -> PlanScreen(p, plan, store, today, { reloadAll() }, { st -> val np = p.copy(style = st); profile = np; store.put("profile", np.encode()) }) { profile = null; store.remove("profile") }
@@ -227,17 +236,17 @@ private fun TodayScreen(
     var currentKg by remember { mutableStateOf(saved.weights().lastOrNull()?.kg ?: profile.weightKg) }
     val kcal = entries.sumOf { it.kcal }.roundToInt()
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { BentoHeader(tr(S.hello), l.pick("Your target today: ${plan.targetKcal} kcal", "هدفك النهارده: ${plan.targetKcal} سعرة")) }
         item {
-            AppCard {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CalorieRing(kcal, plan.targetKcal) }
-                Spacer(Modifier.height(12.dp))
-                MacroBar(l.pick("Protein", "بروتين"), entries.sumOf { it.p }, plan.proteinG, Blue)
-                MacroBar(l.pick("Carbs", "كارب"), entries.sumOf { it.c }, plan.carbsG, Amber)
-                MacroBar(l.pick("Fat", "دهون"), entries.sumOf { it.f }, plan.fatG, Purple)
-            }
+            Text(tr(S.hello), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         }
-        item { Button(onClick = onAdd, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("+ " + l.pick("Log food", "سجّل أكل")) } }
+        item {
+            HomeGoalCard(kcal, plan.targetKcal, entries.sumOf { it.p }, plan.proteinG, entries.sumOf { it.c }, plan.carbsG, entries.sumOf { it.f }, plan.fatG, onAddMeal = onAdd)
+        }
+        item {
+            var steps by remember { mutableStateOf<Int?>(null) }
+            LaunchedEffect(Unit) { if (HealthData.available && store.get("health_on") == "1") HealthData.read { st, _ -> steps = st } }
+            ActivityCard(steps, (saved.workouts(today) * 40), saved.workouts(today))
+        }
         item {
             var rOn by remember { mutableStateOf(store.get("ramadan_on") == "1") }
             var rCity by remember { mutableStateOf(store.get("ramadan_city") ?: "cairo") }
@@ -249,7 +258,7 @@ private fun TodayScreen(
         item { WaterCard(saved, today) }
         item { WeightGoalCard(saved, today, profile.weightKg, profile.goalKg, plan) { currentKg = it } }
         item { FastingCard(store) }
-        item { HealthCard() }
+        item { HealthCard(saved) }
         item { ReportsCard(today, all, plan, saved) }
         if (entries.isNotEmpty()) item {
             SectionTitle(l.pick("Today's food", "أكل النهارده"))
@@ -272,8 +281,21 @@ private fun TodayScreen(
 }
 
 @Composable
-private fun FoodScreen(ai: AiApi, today: Long, onAdd: (List<LogEntry>) -> Unit) {
+private fun FoodScreen(ai: AiApi, today: Long, store: LocalStore, plan: Plan, style: com.nourgad.sahtein.domain.DietStyle, onAdd: (List<LogEntry>) -> Unit) {
     val l = LocalLang.current
+    var page by remember { mutableStateOf(0) } // 0 food, 1 recipes, 2 meal plan
+    var recipes by remember { mutableStateOf(com.nourgad.sahtein.domain.RecipeBook.decode(store.get("recipes_v1"))) }
+    fun saveRecipes(list: List<com.nourgad.sahtein.domain.Recipe>) {
+        recipes = list; store.put("recipes_v1", com.nourgad.sahtein.domain.RecipeBook.encode(list)); com.nourgad.sahtein.domain.RecipeBook.publish(list)
+    }
+    if (page != 0) {
+        Column {
+            TextButton(onClick = { page = 0 }, modifier = Modifier.padding(start = 8.dp)) { Text(l.pick("‹ Back to food", "‹ ارجع للأكل")) }
+            if (page == 1) RecipeBookScreen(recipes, onSave = { r -> saveRecipes(recipes.filter { it.id != r.id } + r) }, onDelete = { r -> saveRecipes(recipes - r) })
+            else MealPlanScreen(plan.targetKcal, style, onShare = { shareText(it) })
+        }
+        return
+    }
     var q by remember { mutableStateOf("") }
     var picked by remember { mutableStateOf<Food?>(null) }
     val results = remember(q) { FoodDb.search(q, 60) }
@@ -290,6 +312,10 @@ private fun FoodScreen(ai: AiApi, today: Long, onAdd: (List<LogEntry>) -> Unit) 
             Icon(Icons.Default.QrCodeScanner, null); Spacer(Modifier.width(8.dp)); Text(l.pick("Scan a barcode", "امسح باركود"))
         }
         scanMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp)) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
+            OutlinedButton(onClick = { page = 1 }, Modifier.weight(1f)) { Text("🍲 " + l.pick("My recipes", "وصفاتي")) }
+            OutlinedButton(onClick = { page = 2 }, Modifier.weight(1f)) { Text("📅 " + l.pick("Meal plan", "خطة الأسبوع")) }
+        }
         OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true,
             leadingIcon = { Icon(Icons.Default.Search, null) },
             placeholder = { Text(l.pick("Search ${FoodDb.all.size} foods… e.g. foul, koshary", "دوّر في ${FoodDb.all.size} أكلة… مثلاً فول، كشري")) })
