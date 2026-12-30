@@ -52,6 +52,10 @@ jobs:
       HAS_PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
     steps:
       - uses: actions/checkout@v5
+      - name: App signing key
+        env:
+          K: ${{ secrets.APP_SIGNING_KEY }}
+        run: printf '%s' "$K" > appsig.key
       - name: Work out the version
         env:
           REQUESTED_VC: ${{ inputs.version_code }}

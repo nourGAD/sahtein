@@ -18,6 +18,9 @@ export const config = {
   primaryTimeoutMs: Number(process.env.PRIMARY_TIMEOUT_MS || 25000),
   globalLimit: Number(process.env.DAILY_GLOBAL_LIMIT || 300),
   ipDailyLimit: Number(process.env.IP_DAILY_LIMIT || 200),
+  // Installs first seen less than TRUST_AFTER_HOURS ago share this smaller pool (default 30% of the global limit).
+  newInstallLimit: Number(process.env.NEW_INSTALL_DAILY_LIMIT || Math.round(Number(process.env.DAILY_GLOBAL_LIMIT || 300) * 0.3)),
+  trustAfterMs: Number(process.env.TRUST_AFTER_HOURS || 24) * 3600e3,
   signingKey: process.env.APP_SIGNING_KEY || '',
   requireSignature: process.env.REQUIRE_APP_SIGNATURE === 'true',
   userLimit: Number(process.env.PER_USER_LIMIT || 8),
@@ -117,6 +120,14 @@ function restPayload(cfg, reason, userUsed, limit = cfg.userLimit) {
 }
 
 export function createHandler(cfg, store, gemini = callGemini, groups = new MemoryGroups(), users = new MemoryUsers(), accounts = new MemoryAccounts()) {
+  /** true = allowed; new installs (not seen by /v1/me/ping for a day yet) draw from their own smaller pool. */
+  async function reserveNewPool(day, installId) {
+    if (!store.reserveNew || !(cfg.newInstallLimit >= 0)) return { ok: true, fresh: false };
+    const u = await users.get(memberKey(installId)).catch(() => null);
+    const fresh = !u?.firstSeen || Date.now() - u.firstSeen < cfg.trustAfterMs;
+    if (!fresh) return { ok: true, fresh: false };
+    return { ok: await store.reserveNew(day, cfg.newInstallLimit), fresh: true };
+  }
   return async function handler(req, res) {
     try {
       const url = new URL(req.url, 'http://x');
@@ -159,8 +170,10 @@ export function createHandler(cfg, store, gemini = callGemini, groups = new Memo
         const body = await readJson(req, 4096);
         const question = typeof body.question === 'string' ? body.question.trim() : '';
         if (question.length < 2 || question.length > 400) return send(res, 400, { error: 'bad_question' });
+        const np = await reserveNewPool(day, installId);
+        if (!np.ok) return send(res, 429, restPayload(cfg, 'global', 0, userLimit));
         const r = await store.reserve(day, installId, cfg.globalLimit, userLimit, false, null, cfg.maxRefines);
-        if (!r.ok) return send(res, 429, restPayload(cfg, r.reason, r.userUsed, userLimit));
+        if (!r.ok) { if (np.fresh) await store.refundNew(day).catch(() => {}); return send(res, 429, restPayload(cfg, r.reason, r.userUsed, userLimit)); }
         try {
           const raw = await gemini({ apiKey: cfg.apiKey, model: cfg.model, userText: JSON.stringify({ question, allowed: COACH_IDS }),
             imageBase64: null, timeoutMs: cfg.primaryTimeoutMs, systemPrompt: COACH_PROMPT, responseSchema: COACH_SCHEMA });
@@ -169,6 +182,7 @@ export function createHandler(cfg, store, gemini = callGemini, groups = new Memo
           return send(res, 200, { topic, quota: { used: r.userUsed, limit: userLimit, resets_at: nextReset(cfg.tz) } });
         } catch (e) {
           await store.refund(day, installId, false, null).catch(() => {});
+          if (np.fresh) await store.refundNew(day).catch(() => {});
           if (e instanceof QuotaExhaustedError && e.daily) await store.markExhausted(day).catch(() => {});
           return send(res, 503, { error: 'coach_unavailable' });
         }
@@ -197,8 +211,11 @@ export function createHandler(cfg, store, gemini = callGemini, groups = new Memo
         sessionId = tok.n;
       }
 
+      const np = isRefine ? { ok: true, fresh: false } : await reserveNewPool(day, installId);
+      if (!np.ok) return send(res, 429, restPayload(cfg, 'global', 0, userLimit));
       const r = await store.reserve(day, installId, cfg.globalLimit, userLimit, isRefine, sessionId, cfg.maxRefines);
       if (!r.ok) {
+        if (np.fresh) await store.refundNew(day).catch(() => {});
         if (r.reason === 'session') return send(res, 429, { error: 'too_many_refines' });
         return send(res, 429, restPayload(cfg, r.reason, r.userUsed, userLimit));
       }
@@ -227,6 +244,7 @@ export function createHandler(cfg, store, gemini = callGemini, groups = new Memo
         out = postProcess(raw);
       } catch (e) {
         await store.refund(day, installId, isRefine, sessionId).catch(() => {});
+        if (np.fresh) await store.refundNew(day).catch(() => {});
         if (e instanceof QuotaExhaustedError) {
           if (e.daily) {
             await store.markExhausted(day).catch(() => {});

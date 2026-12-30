@@ -2,9 +2,10 @@ package com.nourgad.sahtein.shared
 
 /** Signs requests so the AI server can tell they come from the real app (x-sahtein-sig). */
 object AppSig {
-    private const val KEY = "d901c90bdc64b8b94d7a235740442ac945407a873cfbe823"
 
-    fun sign(installId: String): String = hmacSha256(KEY.encodeToByteArray(), installId.lowercase().encodeToByteArray())
+    /** Empty when the build has no key (local builds); the server only checks it when REQUIRE_APP_SIGNATURE is on. */
+    fun sign(installId: String): String = if (APP_SIG_KEY.isEmpty()) "" else signWith(APP_SIG_KEY, installId.lowercase())
+    fun signWith(key: String, data: String): String = hmacSha256(key.encodeToByteArray(), data.encodeToByteArray())
         .joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }.take(32)
 
     private fun hmacSha256(key: ByteArray, msg: ByteArray): ByteArray {

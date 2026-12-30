@@ -5,6 +5,21 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose") version "2.2.0"
 }
 
+// The app-signing key is never committed: CI writes it to appsig.key (from the APP_SIGNING_KEY secret).
+val appSigDir = layout.buildDirectory.dir("generated/appsig/kotlin")
+val genAppSigKey = tasks.register("genAppSigKey") {
+    val keyFile = rootProject.file("appsig.key")
+    val key = providers.environmentVariable("APP_SIGNING_KEY").orElse(provider { if (keyFile.exists()) keyFile.readText().trim() else "" })
+    inputs.property("key", key)
+    outputs.dir(appSigDir)
+    doLast {
+        val k = key.get().filter { it.isLetterOrDigit() }
+        val f = appSigDir.get().file("com/nourgad/sahtein/shared/AppSigKey.kt").asFile
+        f.parentFile.mkdirs()
+        f.writeText("package com.nourgad.sahtein.shared\n\ninternal const val APP_SIG_KEY = \"$k\"\n")
+    }
+}
+
 kotlin {
     androidTarget {
         compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
@@ -16,6 +31,7 @@ kotlin {
         }
     }
     sourceSets {
+        commonMain { kotlin.srcDir(genAppSigKey) }
         commonMain.dependencies {
             implementation(compose.runtime)
             implementation(compose.foundation)

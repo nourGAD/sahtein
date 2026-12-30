@@ -21,7 +21,15 @@ export function nextReset(tz, now = new Date()) {
 
 /** In-memory store, for local runs and tests only (not shared between Cloud Run instances). */
 export class MemoryStore {
-  constructor() { this.days = new Map(); this.users = new Map(); this.sessions = new Map(); }
+  constructor() { this.days = new Map(); this.users = new Map(); this.sessions = new Map(); this.fresh = new Map(); }
+
+  /** Installs younger than a day share a smaller daily pool, so scripted fake installs can't use up everyone's AI. */
+  async reserveNew(day, limit) {
+    const n = this.fresh.get(day) ?? 0;
+    if (n >= limit) return false;
+    this.fresh.set(day, n + 1); return true;
+  }
+  async refundNew(day) { const n = this.fresh.get(day) ?? 0; if (n > 0) this.fresh.set(day, n - 1); }
 
   async reserve(day, user, globalLimit, userLimit, isRefine = false, sessionId = null, maxRefines = 2) {
     const d = this.days.get(day) ?? { count: 0, exhausted: false };
@@ -101,6 +109,25 @@ export class FirestoreStore {
 
   async markExhausted(day) {
     await this.db.collection('ai_days').doc(day).set({ exhausted: true }, { merge: true });
+  }
+
+  async reserveNew(day, limit) {
+    const ref = this.db.collection('ai_days_new').doc(day);
+    return this.db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      const n = snap.exists ? snap.data().count || 0 : 0;
+      if (n >= limit) return false;
+      tx.set(ref, { count: n + 1, expireAt: new Date(Date.now() + 2 * 86400e3) }, { merge: true });
+      return true;
+    });
+  }
+
+  async refundNew(day) {
+    const ref = this.db.collection('ai_days_new').doc(day);
+    await this.db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (snap.exists && (snap.data().count || 0) > 0) tx.update(ref, { count: snap.data().count - 1 });
+    });
   }
 
   async dayCount(day) {

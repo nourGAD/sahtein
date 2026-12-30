@@ -397,3 +397,21 @@ test('sign-in verifies the ID token and stores a backup per account', async () =
   await call('POST', '/v1/account/delete', {}, signIn.token);
   assert.equal(await accounts.count(), 0);
 });
+
+test('new installs share a smaller pool; installs older than a day keep working', async () => {
+  const { MemoryUsers } = await import('../src/users.js');
+  const { memberKey } = await import('../src/groups.js');
+  const users = new MemoryUsers();
+  const OLD = '323e4567-e89b-12d3-a456-426614174000';
+  await users.put(memberKey(OLD), { firstSeen: Date.now() - 3 * 86400e3 });
+  const c = { ...cfg, globalLimit: 100, newInstallLimit: 1, trustAfterMs: 86400e3 };
+  const srv = http.createServer(createHandler(c, new MemoryStore(), fakeModel, undefined, users));
+  await new Promise((r) => srv.listen(0, r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const call = (id) => fetch(base + '/v1/analyze', { method: 'POST', headers: { 'x-install-id': id, 'content-type': 'application/json' }, body: JSON.stringify({ mode: 'text', text: 'koshary' }) }).then((r) => r.status);
+  try {
+    assert.equal(await call(ID), 200);   // first new install uses the pool
+    assert.equal(await call(ID2), 429);  // pool full for other new installs
+    assert.equal(await call(OLD), 200);  // trusted install unaffected
+  } finally { srv.close(); }
+});

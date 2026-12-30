@@ -6,7 +6,7 @@ import org.junit.Test
 
 class AppSigTest {
     @Test fun matchesServerHmac() {
-        assertEquals("8ef55dde80d1864cfba4329e27d64a88", AppSig.sign("123e4567-e89b-42d3-a456-426614174000"))
+        assertEquals("5bdcc146bf60754e6a042426089575c7", AppSig.signWith("Jefe", "what do ya want for nothing?"))
         assertEquals(AppSig.sign("123e4567-e89b-42d3-a456-426614174000"), AppSig.sign("123E4567-E89B-42D3-A456-426614174000"))
     }
 }

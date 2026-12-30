@@ -10,3 +10,7 @@ sahtein-upload.jks
 keystore.properties
 *.jks
 server/node_modules/
+
+# signing key for the AI server (kept in GitHub Secrets / Cloud Run only)
+appsig.key
+server/app-signing-key.txt
