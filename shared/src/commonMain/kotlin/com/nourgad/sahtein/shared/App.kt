@@ -109,6 +109,9 @@ fun SahteinApp(initialTab: Tab = Tab.TODAY) {
     remember { com.nourgad.sahtein.domain.RecipeBook.publish(com.nourgad.sahtein.domain.RecipeBook.decode(store.get("recipes_v1"))); 0 }
     LaunchedEffect(Unit) { ai.ping(appVersion(), arabic); runCatching { AccountApi(store, ai).autoBackupIfDue() } }
     val saved = remember { Saved(store) }
+    val social = remember { SocialApi(ai) }
+    var page by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     var restoreTick by remember { mutableStateOf(0) }
     fun reloadAll() {
         arabic = store.get("lang")?.let { it == "ar" } ?: arabic
@@ -135,6 +138,9 @@ fun SahteinApp(initialTab: Tab = Tab.TODAY) {
                     }
                 } else {
                     val plan = remember(p) { p.plan() }
+                    LaunchedEffect(Unit) {
+                        if (store.get("share_admin") == "1" || store.get("share_meals") == "1") runCatching { syncShared(social, store, saved, log, plan, today) }
+                    }
                     val darkNow = bentoDarkFor(theme)
                     Scaffold(
                         topBar = {
@@ -155,24 +161,34 @@ fun SahteinApp(initialTab: Tab = Tab.TODAY) {
                                     Triple(Tab.FRIENDS, Icons.Default.EmojiEvents, lang.pick("Friends", "الأصحاب")),
                                     Triple(Tab.PLAN, Icons.Default.Person, lang.pick("My plan", "خطتي")),
                                 ).forEach { (t, icon, label) ->
-                                    if (t == Tab.FOOD) NavigationBarItem(selected = tab == t, onClick = { tab = t }, label = null, icon = {
+                                    if (t == Tab.FOOD) NavigationBarItem(selected = tab == t, onClick = { tab = t; page = null }, label = null, icon = {
                                         // Big AI button in the middle: opens food logging (AI on top).
                                         Box(Modifier.size(54.dp).background(MaterialTheme.colorScheme.primary, CircleShape), contentAlignment = Alignment.Center) {
                                             Icon(icon, lang.pick("Log food", "سجّل أكل"), tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(28.dp))
                                         }
                                     })
-                                    else NavigationBarItem(selected = tab == t, onClick = { tab = t }, icon = { Icon(icon, null) }, label = { Text(label) })
+                                    else NavigationBarItem(selected = tab == t, onClick = { tab = t; page = null }, icon = { Icon(icon, null) }, label = { Text(label) })
                                 }
                             }
                         },
                     ) { pad ->
                         Box(Modifier.padding(pad)) { key(restoreTick) {
-                            when (tab) {
-                                Tab.TODAY -> TodayScreen(p, plan, today, log, saved, store, { tab = Tab.FOOD }) { e -> saveLog(log - e) }
+                            if (page != null) Column {
+                                TextButton(onClick = { page = null }) { Text(if (arabic) "→ رجوع" else "← Back") }
+                                when (page) {
+                                    "coach" -> CoachScreenIos(social)
+                                    "history" -> HistoryScreenIos(log, plan, saved, today)
+                                    "progress" -> ProgressScreenIos(log, plan, saved, today, p.weightKg)
+                                    "measure" -> MeasurementsScreenIos(store, today)
+                                    "supps" -> SupplementsScreenIos(store, today)
+                                    "admin" -> AdminScreenIos(social)
+                                }
+                            } else when (tab) {
+                                Tab.TODAY -> TodayScreen(p, plan, today, log, saved, store, social, { tab = Tab.FOOD }) { e -> saveLog(log - e) }
                                 Tab.FOOD -> FoodScreen(ai, today, store, plan, p.style) { added -> saveLog(log + added); tab = Tab.TODAY }
                                 Tab.WORKOUTS -> WorkoutsScreen(saved, today)
                                 Tab.FRIENDS -> FriendsScreen(friendsApi, store, today, log, plan, saved)
-                                Tab.PLAN -> PlanScreen(p, plan, store, today, { reloadAll() }, { st -> val np = p.copy(style = st); profile = np; store.put("profile", np.encode()) }) { profile = null; store.remove("profile") }
+                                Tab.PLAN -> PlanScreen(p, plan, store, today, social, { page = it }, { scope.launch { syncShared(social, store, saved, log, plan, today) } }, { reloadAll() }, { st -> val np = p.copy(style = st); profile = np; store.put("profile", np.encode()) }) { profile = null; store.remove("profile") }
                             }
                         } }
                     }
@@ -228,7 +244,7 @@ private fun Onboarding(arabic: Boolean, female: Boolean, onLang: (Boolean) -> Un
 
 @Composable
 private fun TodayScreen(
-    profile: Profile, plan: Plan, today: Long, all: List<LogEntry>, saved: Saved, store: LocalStore,
+    profile: Profile, plan: Plan, today: Long, all: List<LogEntry>, saved: Saved, store: LocalStore, social: SocialApi,
     onAdd: () -> Unit, onRemove: (LogEntry) -> Unit,
 ) {
     val l = LocalLang.current
@@ -239,6 +255,7 @@ private fun TodayScreen(
         item {
             Text(tr(S.hello), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         }
+        item { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { InboxCard(social, store) } }
         item {
             HomeGoalCard(kcal, plan.targetKcal, entries.sumOf { it.p }, plan.proteinG, entries.sumOf { it.c }, plan.carbsG, entries.sumOf { it.f }, plan.fatG, onAddMeal = onAdd)
         }
@@ -415,7 +432,7 @@ private fun WorkoutsScreen(saved: Saved, today: Long) {
 }
 
 @Composable
-private fun PlanScreen(p: Profile, plan: Plan, store: LocalStore, today: Long, onRestored: () -> Unit, onStyle: (com.nourgad.sahtein.domain.DietStyle) -> Unit, onReset: () -> Unit) {
+private fun PlanScreen(p: Profile, plan: Plan, store: LocalStore, today: Long, social: SocialApi, onOpen: (String) -> Unit, onShareChanged: () -> Unit, onRestored: () -> Unit, onStyle: (com.nourgad.sahtein.domain.DietStyle) -> Unit, onReset: () -> Unit) {
     val l = LocalLang.current
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
@@ -442,6 +459,8 @@ private fun PlanScreen(p: Profile, plan: Plan, store: LocalStore, today: Long, o
                 StatRow(l.pick("Activity", "الحركة"), l.t(p.activity.label))
             }
         }
+        item { MoreToolsCard(social, onOpen) }
+        item { SharingCard(social, store, onShareChanged) }
         item { AccountCardIos(remember { AccountApi(store, AiApi(store)) }, onRestored) }
         item { RemindersCard(store) }
         item { BackupCard(store, today, onRestored) }

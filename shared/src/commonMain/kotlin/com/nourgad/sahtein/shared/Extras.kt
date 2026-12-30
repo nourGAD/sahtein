@@ -251,6 +251,11 @@ internal fun ReportsCard(today: Long, entries: List<LogEntry>, plan: Plan, saved
             OutlinedButton(onClick = { shareText(periodReport(7, today, entries, plan, saved, l)) }, Modifier.weight(1f)) { Text(l.pick("Week", "الأسبوع")) }
             OutlinedButton(onClick = { shareText(periodReport(30, today, entries, plan, saved, l)) }, Modifier.weight(1f)) { Text(l.pick("Month", "الشهر")) }
         }
+        Text(l.pick("As a PDF file:", "كملف PDF:"), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { sharePdf("sahtein-week.pdf", reportHtml(l.pick("Weekly report", "تقرير الأسبوع"), periodReport(7, today, entries, plan, saved, l), l)) }, Modifier.weight(1f)) { Text("PDF " + l.pick("Week", "أسبوع")) }
+            OutlinedButton(onClick = { sharePdf("sahtein-month.pdf", reportHtml(l.pick("Monthly report", "تقرير الشهر"), periodReport(30, today, entries, plan, saved, l), l)) }, Modifier.weight(1f)) { Text("PDF " + l.pick("Month", "شهر")) }
+        }
     }
 }
 

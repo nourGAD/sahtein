@@ -42,3 +42,5 @@ actual object AppleSignIn {
 }
 
 actual fun webAuth(url: String, callbackScheme: String, onResult: (String?) -> Unit) = onResult(null)
+
+actual fun sharePdf(fileName: String, html: String) {}

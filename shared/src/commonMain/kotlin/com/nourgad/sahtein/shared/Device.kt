@@ -59,3 +59,6 @@ expect object AppleSignIn {
 
 /** Opens a secure browser sheet for [url] and returns the redirect URL that uses [callbackScheme], or null. */
 expect fun webAuth(url: String, callbackScheme: String, onResult: (String?) -> Unit)
+
+/** Turns simple HTML into a PDF file and opens the share sheet (save, print, WhatsApp…). */
+expect fun sharePdf(fileName: String, html: String)

@@ -8,6 +8,10 @@ import kotlinx.cinterop.useContents
 import platform.CoreGraphics.CGRectMake
 import platform.CoreGraphics.CGSizeMake
 import platform.Foundation.NSDateComponents
+import platform.Foundation.NSMutableData
+import platform.Foundation.NSValue
+import platform.Foundation.setValue
+import platform.UIKit.valueWithCGRect
 import platform.Foundation.base64EncodedStringWithOptions
 import platform.Foundation.NSString
 import platform.Foundation.NSURL
@@ -244,3 +248,25 @@ actual fun requestStoreReview() {
 
 actual fun appVersion(): String =
     (platform.Foundation.NSBundle.mainBundle.infoDictionary?.get("CFBundleShortVersionString") as? String).orEmpty()
+
+@OptIn(ExperimentalForeignApi::class)
+actual fun sharePdf(fileName: String, html: String) {
+    val formatter = UIMarkupTextPrintFormatter(markupText = html)
+    val renderer = UIPrintPageRenderer()
+    renderer.addPrintFormatter(formatter, startingAtPageAtIndex = 0)
+    val page = CGRectMake(0.0, 0.0, 595.2, 841.8) // A4 in points
+    val printable = CGRectMake(36.0, 36.0, 523.2, 769.8)
+    renderer.setValue(NSValue.valueWithCGRect(page), forKey = "paperRect")
+    renderer.setValue(NSValue.valueWithCGRect(printable), forKey = "printableRect")
+    val data = NSMutableData()
+    UIGraphicsBeginPDFContextToData(data, page, null)
+    val pages = renderer.numberOfPages()
+    for (i in 0 until pages) {
+        UIGraphicsBeginPDFPage()
+        renderer.drawPageAtIndex(i, inRect = UIGraphicsGetPDFContextBounds())
+    }
+    UIGraphicsEndPDFContext()
+    val url = NSURL.fileURLWithPath(NSTemporaryDirectory() + fileName)
+    data.writeToURL(url, true)
+    presentShare(listOf(url))
+}
