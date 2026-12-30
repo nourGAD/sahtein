@@ -27,7 +27,7 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.random.Random
 
 /** iOS OAuth client ID from Google Cloud; empty hides "Sign in with Google" on iPhone. */
-const val GOOGLE_IOS_CLIENT_ID = ""
+const val GOOGLE_IOS_CLIENT_ID = "599950855353-41aiacmsgtfrvmt664n75f4d45locd3a.apps.googleusercontent.com"
 
 /** Optional sign-in (Apple / Google) and the account's cloud backup. */
 internal class AccountApi(private val store: LocalStore, private val ai: AiApi) {
