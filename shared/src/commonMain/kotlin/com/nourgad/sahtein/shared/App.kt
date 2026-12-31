@@ -125,6 +125,7 @@ fun SahteinApp(initialTab: Tab = Tab.TODAY) {
                                     "water" to { tab = Tab.TODAY }, "supplements" to { page = "supps" }, "reminders" to { tab = Tab.PLAN },
                                     "health" to { tab = Tab.TODAY }, "friends" to { tab = Tab.FRIENDS }, "mycoach" to { tab = Tab.PLAN },
                                     "aicoach" to { page = "coach" }, "coachdash" to { page = "coachdash" }, "account" to { tab = Tab.PLAN }, "services" to { tab = Tab.SERVICES }, "occasions" to { tab = Tab.TODAY }, "social" to { tab = Tab.SERVICES },
+    )
     var restoreTick by remember { mutableStateOf(0) }
     fun reloadAll() {
         arabic = store.get("lang")?.let { it == "ar" } ?: arabic
