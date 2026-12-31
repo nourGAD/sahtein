@@ -415,3 +415,36 @@ test('new installs share a smaller pool; installs older than a day keep working'
     assert.equal(await call(OLD), 200);  // trusted install unaffected
   } finally { srv.close(); }
 });
+
+test('coach plan: link with a code, see full days, message, and lose access when the plan ends', async () => {
+  const { handleUsers, MemoryUsers, userCode } = await import('../src/users.js');
+  const users = new MemoryUsers();
+  const out = [];
+  const send = (res, code, body) => out.push([code, body]);
+  const deps = { readJson: async (r) => r.body, send, cfg: { userLimit: 8, globalLimit: 900, adminCode: '' }, aiUsedToday: async () => 0 };
+  const call = async (key, method, path, body = {}) => { await handleUsers({ method, body }, {}, new URL('http://x' + path), key, users, deps); return out.at(-1); };
+  await users.put('admin', { admin: true });
+  await users.put('coach', { name: 'C' });
+  await users.put('client', { name: 'Mona' });
+  // not a coach yet: linking fails
+  assert.equal((await call('client', 'POST', '/v1/me/coach-link', { code: userCode('coach') }))[0], 404);
+  await call('admin', 'POST', `/v1/admin/users/${userCode('coach')}`, { coachDays: 30, coachName: 'Coach Ali' });
+  const link = await call('client', 'POST', '/v1/me/coach-link', { code: userCode('coach') });
+  assert.equal(link[0], 200); assert.equal(link[1].coach.name, 'Coach Ali');
+  const day = { d: '2026-12-30', kcal: 1800, target: 2000, protein: 100, proteinTarget: 120, onTarget: true, weight: 80.4,
+    meals: [{ slot: 'Lunch', kcal: 700, items: [{ n: 'Koshary', k: 700 }] }] };
+  await call('client', 'POST', '/v1/me/sync', { name: 'Mona', days: [day], shareAdmin: false, shareMeals: false });
+  const list = await call('coach', 'GET', '/v1/me/clients');
+  assert.equal(list[1].clients.length, 1); assert.equal(list[1].clients[0].weight, 80.4);
+  const detail = await call('coach', 'GET', `/v1/me/clients/${userCode('client')}`);
+  assert.equal(detail[1].days[0].meals[0].items[0].n, 'Koshary');
+  await call('coach', 'POST', `/v1/me/clients/${userCode('client')}`, { message: 'Great job', note: 'private' });
+  const me = await call('client', 'GET', '/v1/me');
+  assert.equal(me[1].messages[0].from, 'Coach Ali'); assert.equal(me[1].coach.name, 'Coach Ali');
+  // another coach can't open this client
+  await call('admin', 'POST', `/v1/admin/users/${userCode('admin')}`, { coachDays: 30 });
+  assert.equal((await call('admin', 'GET', `/v1/me/clients/${userCode('client')}`))[0], 404);
+  // plan ended
+  await call('admin', 'POST', `/v1/admin/users/${userCode('coach')}`, { coachDays: 0 });
+  assert.equal((await call('coach', 'GET', '/v1/me/clients'))[0], 402);
+});

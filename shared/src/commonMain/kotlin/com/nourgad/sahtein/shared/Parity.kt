@@ -69,8 +69,8 @@ internal class SocialApi(private val ai: AiApi) {
     suspend fun users(q: String): List<AdminRow>? = call("GET", "/v1/admin/users?q=" + com.nourgad.sahtein.domain.urlEncode(q))?.arr("users")?.map {
         AdminRow(it.s("code"), it.s("name"), it.i("streak"), it.l("lastSeen"), it.i("aiBonus"), it.b("shareAdmin"))
     }
-    suspend fun updateUser(code: String, aiBonus: Int? = null, message: String? = null) = call("POST", "/v1/admin/users/$code", buildJsonObject {
-        aiBonus?.let { put("aiBonus", it) }; message?.let { put("message", it) }
+    suspend fun updateUser(code: String, aiBonus: Int? = null, message: String? = null, coachDays: Int? = null) = call("POST", "/v1/admin/users/$code", buildJsonObject {
+        aiBonus?.let { put("aiBonus", it) }; message?.let { put("message", it) }; coachDays?.let { put("coachDays", it) }
     }) != null
     suspend fun announce(ar: String, en: String) = call("POST", "/v1/admin/announce", buildJsonObject { put("ar", ar); put("en", en) }) != null
     /** Lets the AI pick one reviewed coach card; null = AI not available. */
@@ -80,6 +80,7 @@ internal class SocialApi(private val ai: AiApi) {
 /** Sends the last 7 days to the server so the coach (and groups) can see them, only with the user's consent. */
 internal suspend fun syncShared(api: SocialApi, store: LocalStore, saved: Saved, log: List<LogEntry>, plan: Plan, today: Long) {
     val admin = store.get("share_admin") == "1"; val meals = store.get("share_meals") == "1"
+    val full = admin || store.get("coach_linked") == "1" // the server keeps details only for the admin (if allowed) or the linked coach
     val days = (today - 6..today).map { d ->
         val e = log.filter { it.day == d }
         buildJsonObject {
@@ -88,7 +89,7 @@ internal suspend fun syncShared(api: SocialApi, store: LocalStore, saved: Saved,
             put("protein", e.sumOf { it.p }.roundToInt()); put("proteinTarget", plan.proteinG)
             put("water", saved.water(d) * 250); put("onTarget", dayFacts(d, log, plan, saved).onTarget)
             put("workouts", buildJsonArray { saved.setsOn(d).forEach { (id, n) -> add(buildJsonObject { put("n", com.nourgad.sahtein.domain.ExerciseDb.byId[id]?.name?.en ?: id); put("sets", n) }) } })
-            if (meals || admin) put("meals", buildJsonArray { if (e.isNotEmpty()) add(buildJsonObject {
+            if (meals || full) put("meals", buildJsonArray { if (e.isNotEmpty()) add(buildJsonObject {
                 put("slot", "Day"); put("kcal", e.sumOf { it.kcal }.roundToInt())
                 put("items", buildJsonArray { e.take(12).forEach { add(buildJsonObject { put("n", it.nameEn.ifBlank { it.nameAr }); put("k", it.kcal.roundToInt()) }) } })
             }) })
@@ -164,6 +165,8 @@ internal fun MoreToolsCard(api: SocialApi, onOpen: (String) -> Unit) {
         add("progress" to "📈 " + l.pick("Progress charts", "رسوم التقدم"))
         add("measure" to "📏 " + l.pick("Measurements", "المقاسات"))
         add("supps" to "💊 " + l.pick("Supplements", "المكملات"))
+        add("guide" to "📖 " + l.pick("Guide & new", "الدليل والجديد"))
+        add("coachdash" to "🧑‍🏫 " + l.pick("Coach dashboard", "لوحة الكوتش"))
         add("admin" to "🛠️ " + l.pick("Admin", "الأدمن"))
     }.filter { it.first != "admin" || admin }
     AppCard {
@@ -461,6 +464,11 @@ internal fun AdminScreenIos(api: SocialApi) {
                     OutlinedButton(onClick = { scope.launch { if (api.updateUser(u.code, aiBonus = u.aiBonus + 5)) users = api.users(q).orEmpty() } }) { Text("+5 AI") }
                     OutlinedButton(enabled = u.aiBonus > 0, onClick = { scope.launch { if (api.updateUser(u.code, aiBonus = 0)) users = api.users(q).orEmpty() } }) { Text(l.pick("Reset", "صفّر")) }
                     Button(onClick = { msgFor = u; msg = "" }) { Text(l.pick("Message", "رسالة")) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("🧑‍🏫", Modifier.align(Alignment.CenterVertically))
+                    listOf(30, 90, 365).forEach { days -> OutlinedButton(onClick = { scope.launch { note = if (api.updateUser(u.code, coachDays = days)) "✅ ${u.name}: $days" else "❌" } }) { Text("$days") } }
+                    TextButton(onClick = { scope.launch { note = if (api.updateUser(u.code, coachDays = 0)) "✅" else "❌" } }) { Text(l.pick("End", "إنهاء")) }
                 }
             }
         }

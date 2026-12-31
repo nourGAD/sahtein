@@ -103,8 +103,9 @@ class SocialClient(private val context: Context) {
         )
     }
 
-    suspend fun updateUser(code: String, aiBonus: Int? = null, admin: Boolean? = null, message: String? = null): Boolean {
+    suspend fun updateUser(code: String, aiBonus: Int? = null, admin: Boolean? = null, message: String? = null, coachDays: Int? = null): Boolean {
         val b = JSONObject()
+        coachDays?.let { b.put("coachDays", it) }
         aiBonus?.let { b.put("aiBonus", it) }
         admin?.let { b.put("admin", it) }
         message?.let { b.put("message", it) }

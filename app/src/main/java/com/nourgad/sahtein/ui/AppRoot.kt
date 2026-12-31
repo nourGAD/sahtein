@@ -254,6 +254,8 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
                             .putExtra(android.content.Intent.EXTRA_TEXT, text), null))
                     }, contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp))
                 }
+                composable("guide") { GuideScreen(androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp)) }
+                composable("coachdash") { CoachDashboardScreen(vm.coachApi, androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp)) }
                 composable("recipes") { RecipesScreen(vm, padding, onEdit = { nav.navigate("recipe/$it") }) }
                 composable("recipe/{id}") { e ->
                     RecipeEditor(vm, e.arguments?.getString("id")?.toLongOrNull() ?: 0L, padding, onDone = { nav.popBackStack() })
@@ -306,6 +308,8 @@ private fun titleFor(route: String, lang: LangCtx): String = when (route) {
     "admin" -> lang.t(S.adminPanel)
     "recipes", "recipe" -> lang.t(S.recipes)
     "mealplan" -> lang.pick("Meal plan", "خطة الأسبوع")
+    "guide" -> lang.pick("Sahtein guide", "دليل صحتين")
+    "coachdash" -> lang.pick("Coach dashboard", "لوحة الكوتش")
     "history", "day" -> lang.t(S.history)
     "week" -> lang.t(S.weeklyReport)
     "log" -> lang.t(S.log)

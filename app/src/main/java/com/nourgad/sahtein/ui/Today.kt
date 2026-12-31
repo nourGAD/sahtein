@@ -114,6 +114,13 @@ fun TodayScreen(
                 }
             }
         }
+        item {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            var seen by remember { mutableStateOf(com.nourgad.sahtein.data.Prefs.guideSeen(ctx)) }
+            if (seen != GUIDE_VERSION) WhatsNewCard(
+                onOpen = { com.nourgad.sahtein.data.Prefs.setGuideSeen(ctx, GUIDE_VERSION); seen = GUIDE_VERSION; onOpen("guide") },
+                onDismiss = { com.nourgad.sahtein.data.Prefs.setGuideSeen(ctx, GUIDE_VERSION); seen = GUIDE_VERSION })
+        }
         item { BentoCoach { onOpen("coach") } }
         item {
             HomeGoalCard(

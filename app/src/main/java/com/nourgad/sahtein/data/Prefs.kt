@@ -199,6 +199,10 @@ object Prefs {
     fun shareMeals(c: Context): Boolean = sp(c).getBoolean("shareMeals", false)
     fun setSharing(c: Context, admin: Boolean, meals: Boolean) =
         sp(c).edit().putBoolean("shareAdmin", admin).putBoolean("shareMeals", meals).apply()
+    fun coachLinked(c: Context): Boolean = sp(c).getBoolean("coachLinked", false)
+    fun setCoachLinked(c: Context, on: Boolean) = sp(c).edit().putBoolean("coachLinked", on).apply()
+    fun guideSeen(c: Context): String = sp(c).getString("guideSeen", "") ?: ""
+    fun setGuideSeen(c: Context, v: String) = sp(c).edit().putString("guideSeen", v).apply()
     fun seenAnnouncement(c: Context): String = sp(c).getString("seenAnnouncement", "") ?: ""
     fun setSeenAnnouncement(c: Context, id: String) = sp(c).edit().putString("seenAnnouncement", id).apply()
 

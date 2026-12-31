@@ -376,6 +376,14 @@ fun AdminUserScreen(vm: AppVM, code: String, padding: PaddingValues) {
                     Text("🛡️ ${tr(S.adminMakeAdmin)}", Modifier.weight(1f))
                     Switch(d.user.admin, { on -> vm.updateAdminUser(code, admin = on) })
                 }
+                // Coach plan (paid outside the app for now): days from today; 0 ends it.
+                Text("🧑‍🏫 " + LocalLang.current.pick("Coach plan", "اشتراك الكوتش"), Modifier.padding(top = 6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(30, 90, 365).forEach { days ->
+                        OutlinedButton(onClick = { vm.updateAdminUser(code, coachDays = days) { ok -> Toast.makeText(ctx, if (ok) "✅ $days" else "❌", Toast.LENGTH_SHORT).show() } }) { Text("$days") }
+                    }
+                    TextButton(onClick = { vm.updateAdminUser(code, coachDays = 0) { ok -> Toast.makeText(ctx, if (ok) "✅" else "❌", Toast.LENGTH_SHORT).show() } }) { Text(LocalLang.current.pick("End", "إنهاء")) }
+                }
             }
         }
         item {

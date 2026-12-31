@@ -329,6 +329,15 @@ class AppVM(app: Application) : AndroidViewModel(app) {
 
     // ---------- v0.5: sharing, group feed, coach messages, admin ----------
     val social = com.nourgad.sahtein.data.SocialClient(app)
+    /** Same install id as SocialClient (prefs "sahtein"/install_id). */
+    val coachApi = com.nourgad.sahtein.shared.CoachApi {
+        val prefs = app.getSharedPreferences("sahtein", android.content.Context.MODE_PRIVATE)
+        prefs.getString("install_id", null) ?: java.util.UUID.randomUUID().toString().also { prefs.edit().putString("install_id", it).apply() }
+    }
+    fun setCoachLinked(on: Boolean) {
+        val was = Prefs.coachLinked(app); Prefs.setCoachLinked(app, on)
+        if (on && !was) viewModelScope.launch { runCatching { syncNow() } }
+    }
     val shareAdmin = mutableStateOf(Prefs.shareAdmin(app))
     val shareMeals = mutableStateOf(Prefs.shareMeals(app))
     val me = mutableStateOf<com.nourgad.sahtein.data.MeInfo?>(null)
@@ -370,7 +379,8 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     /** Sends the last 7 days. Food and weight only when the user turned sharing on. */
     suspend fun syncNow() {
         val p = profile.value.profile ?: return
-        val sharing = shareAdmin.value || shareMeals.value
+        val coached = Prefs.coachLinked(app)
+        val sharing = shareAdmin.value || shareMeals.value || coached
         if (!sharing && groupCodes.value.isEmpty() && me.value?.admin != true) return
         val plan = p.plan()
         val today = today()
@@ -396,7 +406,7 @@ class AppVM(app: Application) : AndroidViewModel(app) {
                         .put("items", org.json.JSONArray(items.map { org.json.JSONObject().put("n", it.name).put("k", it.kcal.toInt()) }))
                 }))
             }
-            if (shareAdmin.value) weights.value.firstOrNull { it.epochDay == d }?.let { o.put("weight", it.kg) }
+            if (shareAdmin.value || coached) weights.value.firstOrNull { it.epochDay == d }?.let { o.put("weight", it.kg) }
             days.put(o)
         }
         val xp = ChallengeCalc.totalXp(allLogs.value, slots.value, p, sessions.value, water.value, settings.value)
@@ -462,9 +472,9 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         adminUser.value = social.user(code)
     }
 
-    fun updateAdminUser(code: String, aiBonus: Int? = null, admin: Boolean? = null, message: String? = null, onDone: (Boolean) -> Unit = {}) =
+    fun updateAdminUser(code: String, aiBonus: Int? = null, admin: Boolean? = null, message: String? = null, coachDays: Int? = null, onDone: (Boolean) -> Unit = {}) =
         viewModelScope.launch {
-            val ok = social.updateUser(code, aiBonus, admin, message)
+            val ok = social.updateUser(code, aiBonus, admin, message, coachDays)
             if (ok) adminUser.value = social.user(code)
             onDone(ok)
         }

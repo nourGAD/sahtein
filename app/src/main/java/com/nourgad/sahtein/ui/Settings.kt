@@ -66,6 +66,7 @@ fun SettingsScreen(vm: AppVM, profile: Profile, padding: PaddingValues, onOpen: 
     ) {
         item { BentoHeader(LocalLang.current.pick("Make it yours", "ظبّط صحتين بطريقتك"), LocalLang.current.pick("Appearance, profile & preferences", "المظهر والملف والإعدادات")) }
         item { AccountCard(onRestored = {}) }
+        item { MyCoachCard(vm.coachApi) { vm.setCoachLinked(it) } }
         item { StudioSettings(vm, onOpen) }
         item {
             AppCard(color = MaterialTheme.colorScheme.primaryContainer) {
@@ -262,6 +263,8 @@ private fun ExtrasSettings(vm: AppVM, onOpen: (String) -> Unit) {
         ExtraRow("💊", tr(S.supplements), st.supplementsOn, { on -> vm.updateSettings { it.copy(supplementsOn = on) } }) { onOpen("supplements") }
         ExtraRow("📏", tr(S.measurements), st.measurementsOn, { on -> vm.updateSettings { it.copy(measurementsOn = on) } }) { onOpen("measurements") }
         ExtraRow("🍲", tr(S.recipes), true, null) { onOpen("recipes") }
+        ExtraRow("📖", LocalLang.current.pick("Sahtein guide & what's new", "دليل صحتين والجديد"), true, null) { onOpen("guide") }
+        ExtraRow("🧑‍🏫", LocalLang.current.pick("Coach dashboard", "لوحة الكوتش"), true, null) { onOpen("coachdash") }
         ExtraRow("🏆", tr(S.challengesTitle), st.challengesOn, { on -> vm.updateSettings { it.copy(challengesOn = on) } })
         ExtraRow("☀️", tr(S.motivation), st.motivationOn, { on -> vm.updateSettings { it.copy(motivationOn = on) } })
         if (st.motivationOn) Row(verticalAlignment = Alignment.CenterVertically) {

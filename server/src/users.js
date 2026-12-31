@@ -47,6 +47,28 @@ function listView(key, u) {
     code: u.code || userCode(key), name: u.name || '🙂', level: u.level || 1, streak: u.streak || 0,
     lastSeen: u.lastSeen || 0, shareAdmin: !!u.shareAdmin, shareMeals: !!u.shareMeals,
     aiBonus: u.aiBonus || 0, admin: !!u.admin,
+    coachUntil: u.coachUntil || 0, coachName: u.coachName || '',
+  };
+}
+
+export const isCoach = (u) => !!u && (u.coachUntil || 0) > Date.now();
+export const COACH_MAX_CLIENTS = 150;
+
+/** What a coach sees in the clients list: a light summary of the last 7 synced days. */
+function clientSummary(key, u) {
+  const days = u.days || [];
+  const logged = days.filter((d) => (d.kcal || 0) > 0);
+  const weights = days.filter((d) => d.weight > 0).map((d) => d.weight);
+  return {
+    code: u.code || userCode(key), name: u.name || '🙂', streak: u.streak || 0, lastSync: u.syncedAt || u.lastSeen || 0,
+    daysLogged: logged.length, onTarget: days.filter((d) => d.onTarget).length,
+    avgKcal: logged.length ? Math.round(logged.reduce((s, d) => s + d.kcal, 0) / logged.length) : 0,
+    target: days.at(-1)?.target || 0,
+    avgProtein: logged.length ? Math.round(logged.reduce((s, d) => s + (d.protein || 0), 0) / logged.length) : 0,
+    proteinTarget: days.at(-1)?.proteinTarget || 0,
+    weight: weights.at(-1) || 0, weightChange: weights.length >= 2 ? Math.round((weights.at(-1) - weights[0]) * 10) / 10 : 0,
+    workouts: days.reduce((s, d) => s + (d.workouts?.length || 0), 0),
+    note: u.coachNote || '',
   };
 }
 
@@ -118,7 +140,53 @@ export async function handleUsers(req, res, url, key, users, deps) {
       shareAdmin: !!u.shareAdmin, shareMeals: !!u.shareMeals,
       messages: (u.messages || []).filter((m) => !m.read).slice(-5),
       announcement: conf.announcement || null,
+      isCoach: isCoach(u), coachUntil: u.coachUntil || 0, coachName: u.coachName || '',
+      coach: u.coachKey ? await (async () => { const c = await users.get(u.coachKey); return c ? { code: c.code || userCode(u.coachKey), name: c.coachName || c.name || '' } : null; })() : null,
     });
+    return true;
+  }
+
+  // ---------- linking to a coach (the user's choice; the coach then sees the last 7 days in detail) ----------
+  if (path === '/v1/me/coach-link' && req.method === 'POST') {
+    const code = String(body.code || '').trim().toUpperCase();
+    if (!code) {
+      await users.put(key, { coachKey: null });
+      send(res, 200, { ok: true, coach: null });
+      return true;
+    }
+    if (!CODE.test(code)) { send(res, 400, { error: 'bad_code' }); return true; }
+    const found = await users.byCode(code);
+    if (!found || !isCoach(found[1]) || found[0] === key) { send(res, 404, { error: 'no_coach' }); return true; }
+    const count = (await users.list(5000)).filter(([, x]) => x.coachKey === found[0]).length;
+    if (count >= (found[1].coachMax || COACH_MAX_CLIENTS)) { send(res, 409, { error: 'coach_full' }); return true; }
+    await users.put(key, { coachKey: found[0] });
+    send(res, 200, { ok: true, coach: { code, name: found[1].coachName || found[1].name || '' } });
+    return true;
+  }
+
+  // ---------- coach dashboard ----------
+  if (path.startsWith('/v1/me/clients')) {
+    const meU = await users.get(key);
+    if (!isCoach(meU)) { send(res, 402, { error: 'not_coach', coachUntil: meU?.coachUntil || 0 }); return true; }
+    const mine = (await users.list(5000)).filter(([, x]) => x.coachKey === key);
+    if (path === '/v1/me/clients' && req.method === 'GET') {
+      send(res, 200, { coachName: meU.coachName || meU.name || '', coachUntil: meU.coachUntil, clients: mine.map(([k, x]) => clientSummary(k, x)) });
+      return true;
+    }
+    const cm = path.match(/^\/v1\/me\/clients\/([0-9A-Fa-f]{8})$/);
+    const hit = cm && mine.find(([k, x]) => (x.code || userCode(k)) === cm[1].toUpperCase());
+    if (!hit) { send(res, 404, { error: 'not_found' }); return true; }
+    const [ck, cu] = hit;
+    if (req.method === 'POST') {
+      const patch = {};
+      if (body.note !== undefined) patch.coachNote = str(body.note, 1000);
+      const text = str(body.message, 500);
+      if (text) patch.messages = [...(cu.messages || []), { id: crypto.randomUUID().slice(0, 8), text, from: meU.coachName || meU.name || 'Coach', at: Date.now(), read: false }].slice(-20);
+      const nu = await users.put(ck, patch);
+      send(res, 200, clientSummary(ck, nu));
+      return true;
+    }
+    send(res, 200, { ...clientSummary(ck, cu), days: cu.days || [], messages: (cu.messages || []).slice(-10) });
     return true;
   }
   // Anonymous "app opened" signal so the admin can see how many people use the app (no name, no content).
@@ -137,13 +205,15 @@ export async function handleUsers(req, res, url, key, users, deps) {
   if (path === '/v1/me/sync' && req.method === 'POST') {
     const shareAdmin = !!body.shareAdmin;
     const shareMeals = !!body.shareMeals;
+    const linked = !!(await users.get(key))?.coachKey;
+    const full = shareAdmin || linked;
     const days = (Array.isArray(body.days) ? body.days : []).slice(0, 7)
-      .map((d) => cleanDay(d, shareAdmin || shareMeals, shareAdmin)).filter(Boolean);
+      .map((d) => cleanDay(d, full || shareMeals, full)).filter(Boolean);
     const u = await users.put(key, {
       name: cleanName(body.name), level: num(body.level, 1, 999), xp: num(body.xp, 0, 1e7), streak: num(body.streak, 0, 3650),
-      lastSeen: Date.now(), shareAdmin, shareMeals,
+      lastSeen: Date.now(), syncedAt: Date.now(), shareAdmin, shareMeals,
       // Without any sharing we keep only the light stats used by group profiles.
-      days: shareAdmin || shareMeals ? days : days.map(({ d, onTarget, workouts }) => ({ d, onTarget, workouts })),
+      days: full || shareMeals ? days : days.map(({ d, onTarget, workouts }) => ({ d, onTarget, workouts })),
     });
     send(res, 200, { ok: true, code: u.code });
     return true;
@@ -156,7 +226,7 @@ export async function handleUsers(req, res, url, key, users, deps) {
     return true;
   }
   if (path === '/v1/me/delete' && req.method === 'POST') {
-    await users.put(key, { days: [], shareAdmin: false, shareMeals: false, messages: [] });
+    await users.put(key, { days: [], shareAdmin: false, shareMeals: false, messages: [], coachKey: null });
     send(res, 200, { ok: true });
     return true;
   }
@@ -200,6 +270,8 @@ export async function handleUsers(req, res, url, key, users, deps) {
       byPlatform, byVersion,
       arabic: recent.filter(([, u]) => u.lang === 'ar').length,
       sharing: all.filter(([, u]) => u.shareAdmin).length,
+      coaches: all.filter(([, u]) => isCoach(u)).length,
+      coached: all.filter(([, u]) => u.coachKey).length,
       admins: all.filter(([, u]) => u.admin).length,
       aiToday: await aiUsedToday(),
       aiDailyLimit: cfg.globalLimit,
@@ -223,6 +295,10 @@ export async function handleUsers(req, res, url, key, users, deps) {
       const patch = {};
       if (body.aiBonus !== undefined) patch.aiBonus = num(body.aiBonus, 0, 200);
       if (body.admin !== undefined && k !== key) patch.admin = !!body.admin;
+      // Coach plan: coachDays from today (0 ends it), optional display name and client limit.
+      if (body.coachDays !== undefined) patch.coachUntil = num(body.coachDays, 0, 3660) > 0 ? Date.now() + num(body.coachDays, 0, 3660) * 86400e3 : 0;
+      if (body.coachName !== undefined) patch.coachName = cleanName(body.coachName);
+      if (body.coachMax !== undefined) patch.coachMax = num(body.coachMax, 1, 1000);
       const text = str(body.message, 500);
       if (text) {
         patch.messages = [...(u.messages || []), { id: crypto.randomUUID().slice(0, 8), text, from: me.name || 'Sahtein', at: Date.now(), read: false }].slice(-20);
