@@ -9,6 +9,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
@@ -52,7 +53,7 @@ import com.nourgad.sahtein.domain.Place
 import com.nourgad.sahtein.domain.S
 import java.time.LocalTime
 
-private val tabs = listOf("today", "history", "log", "workouts", "progress")
+private val tabs = listOf("today", "services", "log", "workouts", "progress")
 
 /** The meal closest to now: the last one whose time has come (up to 1 h early), else the first. */
 fun currentSlot(slots: List<MealSlot>): MealSlot? {
@@ -144,7 +145,7 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
             bottomBar = {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
                     navItem(nav, topRoute, "today", Icons.Default.Home, lang.t(S.today))
-                    navItem(nav, topRoute, "history", Icons.Default.CalendarMonth, lang.t(S.history))
+                    navItem(nav, topRoute, "services", Icons.Default.Apps, lang.pick("Services", "الخدمات"))
                     NavigationBarItem(
                         selected = topRoute == "log",
                         onClick = { currentSlot(slots)?.let { nav.navigate("log/${it.id}/${vm.today()}/${defaultTab()}") { launchSingleTop = true } } },
@@ -254,6 +255,20 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
                             .putExtra(android.content.Intent.EXTRA_TEXT, text), null))
                     }, contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp))
                 }
+                composable("services") {
+                    fun go(r: String) = nav.navigate(r) { launchSingleTop = true }
+                    fun log(tab: Int) = currentSlot(slots)?.let { go("log/${it.id}/${vm.today()}/$tab") }
+                    val actions: Map<String, () -> Unit> = mapOf(
+                        "ai_photo" to { log(0) }, "ai_label" to { log(0) }, "ai_text" to { log(0) },
+                        "search" to { log(1) }, "barcode" to { log(1) }, "restaurants" to { log(6) }, "recipes" to { go("recipes") },
+                        "mealplan" to { go("mealplan") }, "plan" to { go("settings") }, "diet" to { go("settings") }, "ramadan" to { go("settings") },
+                        "workouts" to { go("workouts") }, "progress" to { go("progress") }, "measurements" to { go("measurements") },
+                        "history" to { go("history") }, "reports" to { go("history") }, "water" to { go("water") }, "supplements" to { go("supplements") },
+                        "fasting" to { go("fasting") }, "reminders" to { go("settings") }, "health" to { go("health") }, "friends" to { go("friends") },
+                        "mycoach" to { go("settings") }, "aicoach" to { go("coach") }, "coachdash" to { go("coachdash") }, "account" to { go("settings") },
+                    )
+                    ServicesScreen(actions, contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp))
+                }
                 composable("guide") { GuideScreen(androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp)) }
                 composable("coachdash") { CoachDashboardScreen(vm.coachApi, androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp)) }
                 composable("recipes") { RecipesScreen(vm, padding, onEdit = { nav.navigate("recipe/$it") }) }
@@ -309,6 +324,7 @@ private fun titleFor(route: String, lang: LangCtx): String = when (route) {
     "recipes", "recipe" -> lang.t(S.recipes)
     "mealplan" -> lang.pick("Meal plan", "خطة الأسبوع")
     "guide" -> lang.pick("Sahtein guide", "دليل صحتين")
+    "services" -> lang.pick("Services", "الخدمات")
     "coachdash" -> lang.pick("Coach dashboard", "لوحة الكوتش")
     "history", "day" -> lang.t(S.history)
     "week" -> lang.t(S.weeklyReport)

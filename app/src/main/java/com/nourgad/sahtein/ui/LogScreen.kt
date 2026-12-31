@@ -93,7 +93,7 @@ fun LogScreen(vm: AppVM, profile: Profile, slotId: Long, day: Long, padding: Pad
     val dayLogs = allLogs.filter { it.epochDay == day }
     val target = dayTarget(plan, profile, sessions.filter { it.epochDay == day }.sumOf { it.kcal })
     val verdict = Verdicts.verdict(slot.info(), slots.map { it.info() }, dayLogs.map { it.info(lang.arabic) }, target, plan.proteinG)
-    var tab by rememberSaveable { mutableIntStateOf(startTab.coerceIn(0, 5)) }
+    var tab by rememberSaveable { mutableIntStateOf(startTab.coerceIn(0, 6)) }
     var barcode by remember { mutableStateOf<com.nourgad.sahtein.data.OpenFoodFacts.Product?>(null) }
     var adding by remember { mutableStateOf<Food?>(null) }
 

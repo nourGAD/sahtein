@@ -41,7 +41,7 @@ import com.nourgad.sahtein.domain.ketoFriendly
 import com.nourgad.sahtein.ui.*
 import kotlin.math.roundToInt
 
-enum class Tab { TODAY, FOOD, WORKOUTS, FRIENDS, PLAN }
+enum class Tab { TODAY, FOOD, WORKOUTS, FRIENDS, PLAN, SERVICES }
 
 /** Deep-link hosts from the Qetaatak card: sahtein://calories|workout|plan */
 fun tabForDeepLink(host: String?): Tab = when (host) {
@@ -159,7 +159,7 @@ fun SahteinApp(initialTab: Tab = Tab.TODAY) {
                                     Triple(Tab.TODAY, Icons.Default.Home, lang.pick("Today", "الرئيسية")),
                                     Triple(Tab.WORKOUTS, Icons.Default.FitnessCenter, lang.pick("Workouts", "التمارين")),
                                     Triple(Tab.FOOD, Icons.Default.AutoAwesome, ""),
-                                    Triple(Tab.FRIENDS, Icons.Default.EmojiEvents, lang.pick("Friends", "الأصحاب")),
+                                    Triple(Tab.SERVICES, Icons.Default.Apps, lang.pick("Services", "الخدمات")),
                                     Triple(Tab.PLAN, Icons.Default.Person, lang.pick("My plan", "خطتي")),
                                 ).forEach { (t, icon, label) ->
                                     if (t == Tab.FOOD) NavigationBarItem(selected = tab == t, onClick = { tab = t; page = null }, label = null, icon = {
@@ -191,6 +191,16 @@ fun SahteinApp(initialTab: Tab = Tab.TODAY) {
                                 Tab.FOOD -> FoodScreen(ai, today, store, plan, p.style) { added -> saveLog(log + added); tab = Tab.TODAY }
                                 Tab.WORKOUTS -> WorkoutsScreen(saved, today)
                                 Tab.FRIENDS -> FriendsScreen(friendsApi, store, today, log, plan, saved)
+                                Tab.SERVICES -> ServicesScreen(mapOf(
+                                    "ai_photo" to { tab = Tab.FOOD }, "ai_label" to { tab = Tab.FOOD }, "ai_text" to { tab = Tab.FOOD },
+                                    "search" to { tab = Tab.FOOD }, "barcode" to { tab = Tab.FOOD }, "restaurants" to { tab = Tab.FOOD },
+                                    "recipes" to { tab = Tab.FOOD }, "mealplan" to { tab = Tab.FOOD }, "plan" to { tab = Tab.PLAN }, "diet" to { tab = Tab.PLAN },
+                                    "ramadan" to { tab = Tab.TODAY }, "workouts" to { tab = Tab.WORKOUTS }, "progress" to { page = "progress" },
+                                    "measurements" to { page = "measure" }, "history" to { page = "history" }, "reports" to { tab = Tab.TODAY },
+                                    "water" to { tab = Tab.TODAY }, "supplements" to { page = "supps" }, "reminders" to { tab = Tab.PLAN },
+                                    "health" to { tab = Tab.TODAY }, "friends" to { tab = Tab.FRIENDS }, "mycoach" to { tab = Tab.PLAN },
+                                    "aicoach" to { page = "coach" }, "coachdash" to { page = "coachdash" }, "account" to { tab = Tab.PLAN },
+                                ), hide = setOf("fasting"))
                                 Tab.PLAN -> PlanScreen(p, plan, store, today, social, coachApi, { page = it }, { scope.launch { syncShared(social, store, saved, log, plan, today) } }, { reloadAll() }, { st -> val np = p.copy(style = st); profile = np; store.put("profile", np.encode()) }) { profile = null; store.remove("profile") }
                             }
                         } }
