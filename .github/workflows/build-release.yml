@@ -55,7 +55,10 @@ jobs:
       - name: App signing key
         env:
           K: ${{ secrets.APP_SIGNING_KEY }}
-        run: printf '%s' "$K" > appsig.key
+        run: |
+          printf '%s' "$K" | tr -d ' \r\n' > appsig.key
+          [ -s appsig.key ] || { echo "::error::APP_SIGNING_KEY secret is missing"; exit 1; }
+          echo "App signing key fingerprint: $(sha256sum appsig.key | cut -c1-8)"
       - name: Work out the version
         env:
           REQUESTED_VC: ${{ inputs.version_code }}
