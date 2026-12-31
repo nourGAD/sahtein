@@ -398,7 +398,7 @@ internal fun SupplementsScreenIos(store: LocalStore, today: Long) {
 // ---------------- admin ----------------
 
 @Composable
-internal fun AdminScreenIos(api: SocialApi) {
+internal fun AdminScreenIos(api: SocialApi, onRemoteConfig: () -> Unit = {}) {
     val l = LocalLang.current
     val scope = rememberCoroutineScope()
     var stats by remember { mutableStateOf<JsonObject?>(null) }
@@ -414,6 +414,7 @@ internal fun AdminScreenIos(api: SocialApi) {
     fun JsonObject.n(k: String) = (this[k] as? JsonPrimitive)?.intOrNull ?: 0
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { BentoHeader(l.pick("Admin", "لوحة الأدمن"), l.pick("Users, AI limits and messages", "المستخدمين وحدود الذكاء والرسايل")) }
+        item { Button(onClick = onRemoteConfig, modifier = Modifier.fillMaxWidth()) { Text("🎉 " + l.pick("Seasons, banners & social links", "المناسبات والبانرات ولينكات السوشيال")) } }
         item {
             AppCard {
                 val s = stats

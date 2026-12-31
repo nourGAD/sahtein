@@ -90,6 +90,18 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
 
     // Open the AI tab first while AI is available; otherwise go straight to normal search.
     fun defaultTab(): Int = if (!vm.ai.configured || vm.aiQuota.value?.available == false) 1 else 0
+    fun go(r: String) = nav.navigate(r) { launchSingleTop = true }
+    fun log(tab: Int) = currentSlot(slots)?.let { go("log/${it.id}/${vm.today()}/$tab") }
+    /** Feature ids shared with the Services tab and seasonal banners. */
+    val featureActions: Map<String, () -> Unit> = mapOf(
+                        "ai_photo" to { log(0) }, "ai_label" to { log(0) }, "ai_text" to { log(0) },
+                        "search" to { log(1) }, "barcode" to { log(1) }, "restaurants" to { log(6) }, "recipes" to { go("recipes") },
+                        "mealplan" to { go("mealplan") }, "plan" to { go("settings") }, "diet" to { go("settings") }, "ramadan" to { go("settings") },
+                        "workouts" to { go("workouts") }, "progress" to { go("progress") }, "measurements" to { go("measurements") },
+                        "history" to { go("history") }, "reports" to { go("history") }, "water" to { go("water") }, "supplements" to { go("supplements") },
+                        "fasting" to { go("fasting") }, "reminders" to { go("settings") }, "health" to { go("health") }, "friends" to { go("friends") },
+                        "mycoach" to { go("settings") }, "aicoach" to { go("coach") }, "coachdash" to { go("coachdash") }, "account" to { go("settings") }, "services" to { go("services") }, "occasions" to { go("today") }, "social" to { go("services") },
+                    )
     val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
     LaunchedEffect(Unit) {
         vm.refreshQuota(); vm.ping(lang.arabic)
@@ -168,7 +180,7 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
                 enterTransition = { fadeIn(tween(180)) }, exitTransition = { fadeOut(tween(120)) },
                 popEnterTransition = { fadeIn(tween(180)) }, popExitTransition = { fadeOut(tween(120)) }) {
                 composable("today") {
-                    TodayScreen(vm, profile, padding,
+                    TodayScreen(vm, profile, padding, onFeature = { id -> featureActions[id]?.invoke() },
                         onLog = { nav.navigate("log/$it/${vm.today()}/${defaultTab()}") },
                         onQuick = { tab -> currentSlot(slots)?.let { nav.navigate("log/${it.id}/${vm.today()}/$tab") } },
                         onSummary = { nav.navigate("summary/${vm.today()}") },
@@ -243,7 +255,7 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
                 composable("measurements") { MeasurementsScreen(vm, padding) }
                 composable("fasting") { FastingScreen(vm, padding) }
                 composable("friends") { FriendsScreen(vm, padding) }
-                composable("admin") { AdminScreen(vm, padding, onUser = { nav.navigate("admin/$it") }) }
+                composable("admin") { AdminScreen(vm, padding, onUser = { nav.navigate("admin/$it") }, onRemoteConfig = { nav.navigate("remoteconfig") }) }
                 composable("admin/{code}") { e -> AdminUserScreen(vm, e.arguments?.getString("code") ?: "", padding) }
                 composable("mealplan") {
                     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -256,18 +268,13 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
                     }, contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp))
                 }
                 composable("services") {
-                    fun go(r: String) = nav.navigate(r) { launchSingleTop = true }
-                    fun log(tab: Int) = currentSlot(slots)?.let { go("log/${it.id}/${vm.today()}/$tab") }
-                    val actions: Map<String, () -> Unit> = mapOf(
-                        "ai_photo" to { log(0) }, "ai_label" to { log(0) }, "ai_text" to { log(0) },
-                        "search" to { log(1) }, "barcode" to { log(1) }, "restaurants" to { log(6) }, "recipes" to { go("recipes") },
-                        "mealplan" to { go("mealplan") }, "plan" to { go("settings") }, "diet" to { go("settings") }, "ramadan" to { go("settings") },
-                        "workouts" to { go("workouts") }, "progress" to { go("progress") }, "measurements" to { go("measurements") },
-                        "history" to { go("history") }, "reports" to { go("history") }, "water" to { go("water") }, "supplements" to { go("supplements") },
-                        "fasting" to { go("fasting") }, "reminders" to { go("settings") }, "health" to { go("health") }, "friends" to { go("friends") },
-                        "mycoach" to { go("settings") }, "aicoach" to { go("coach") }, "coachdash" to { go("coachdash") }, "account" to { go("settings") },
-                    )
-                    ServicesScreen(actions, contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp))
+                    val remote by rememberRemoteConfig(vm.configApi)
+                    ServicesScreen(featureActions, contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp)) {
+                        SocialLinksCard(remote)
+                    }
+                }
+                composable("remoteconfig") {
+                    RemoteConfigEditor(vm.configApi, java.time.LocalDate.now().toString(), androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp))
                 }
                 composable("guide") { GuideScreen(androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp)) }
                 composable("coachdash") { CoachDashboardScreen(vm.coachApi, androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp)) }
@@ -325,6 +332,7 @@ private fun titleFor(route: String, lang: LangCtx): String = when (route) {
     "mealplan" -> lang.pick("Meal plan", "خطة الأسبوع")
     "guide" -> lang.pick("Sahtein guide", "دليل صحتين")
     "services" -> lang.pick("Services", "الخدمات")
+    "remoteconfig" -> lang.pick("Seasons & social", "المناسبات والسوشيال")
     "coachdash" -> lang.pick("Coach dashboard", "لوحة الكوتش")
     "history", "day" -> lang.t(S.history)
     "week" -> lang.t(S.weeklyReport)

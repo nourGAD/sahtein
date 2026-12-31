@@ -24,3 +24,16 @@ class RestaurantsBudgetTest {
         assertTrue(free.sumOf { it.cost } > week.sumOf { it.cost })
     }
 }
+
+class SeasonsTest {
+    @Test fun builtInOccasionsAndRemoteOverride() {
+        assertEquals("🎄", Seasons.active("2026-12-25", RemoteConfig.empty)?.emoji)
+        assertEquals("🎆", Seasons.active("2027-01-01", RemoteConfig.empty)?.emoji)
+        assertEquals("🌙", Seasons.active("2027-02-07", RemoteConfig.empty)?.emoji)
+        assertEquals(null, Seasons.active("2027-07-20", RemoteConfig.empty))
+        val remote = RemoteConfig(listOf(Season("christmas", "2026-12-20", "2026-12-26", "⭐", Tx("Sale", "عرض"), Tx("", ""))), SocialLinks(emptyMap()), false)
+        assertEquals("⭐", Seasons.active("2026-12-25", remote)?.emoji)
+        assertEquals(null, Seasons.active("2026-12-25", remote.copy(seasons = remote.seasons.map { it.copy(off = true) })))
+        assertEquals(null, Seasons.active("2027-01-01", RemoteConfig.empty.copy(hideBuiltIn = true)))
+    }
+}

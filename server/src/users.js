@@ -114,7 +114,7 @@ export class FirestoreUsers {
     return q.docs.map((d) => [d.id, d.data()]);
   }
   async getConfig() { const s = await this.cfg.get(); return s.exists ? s.data() : {}; }
-  async setConfig(patch) { await this.cfg.set(patch, { merge: true }); }
+  async setConfig(patch) { await this.cfg.set(patch, { mergeFields: Object.keys(patch) }); } // replace each top-level field whole
 }
 
 /** Extra AI analyses a day for this user (admins get a generous allowance). */
@@ -124,12 +124,43 @@ export async function aiBonus(users, key) {
   return (u.aiBonus || 0) + (u.admin ? 50 : 0);
 }
 
-/** Handles /v1/me* and /v1/admin*. Returns true when handled. */
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const SOCIAL_KEYS = ['facebook', 'instagram', 'tiktok', 'youtube', 'x', 'whatsapp', 'telegram', 'website', 'email'];
+
+/** Seasonal banners and social links the admin edits without a new app build. */
+export function cleanRemoteConfig(body) {
+  const seasons = (Array.isArray(body.seasons) ? body.seasons : []).slice(0, 30).map((x) => ({
+    id: str(x.id, 30).replace(/[^a-z0-9_-]/gi, '') || crypto.randomUUID().slice(0, 8),
+    start: DATE.test(String(x.start)) ? String(x.start) : '', end: DATE.test(String(x.end)) ? String(x.end) : '',
+    emoji: str(x.emoji, 8), titleAr: str(x.titleAr, 80), titleEn: str(x.titleEn, 80),
+    bodyAr: str(x.bodyAr, 400), bodyEn: str(x.bodyEn, 400),
+    buttonAr: str(x.buttonAr, 30), buttonEn: str(x.buttonEn, 30),
+    // "app:<feature id>" opens a screen; "https://..." opens a link.
+    action: /^(app:[a-z_]{2,30}|https:\/\/[^\s<>"]{4,300})$/.test(String(x.action || '')) ? String(x.action) : '',
+    off: !!x.off,
+  })).filter((x) => x.start && x.end && x.start <= x.end && (x.titleAr || x.titleEn));
+  const social = {};
+  for (const k of SOCIAL_KEYS) {
+    const v = str(body.social?.[k], 200);
+    if (!v) continue;
+    if (k === 'email' ? /^[^\s@<>]+@[^\s@<>]+\.[a-z]{2,}$/i.test(v) : /^https:\/\/[^\s<>"]+$/.test(v)) social[k] = v;
+  }
+  return { seasons, social, hideBuiltIn: !!body.hideBuiltIn, updatedAt: Date.now() };
+}
+
+/** Handles /v1/me*, /v1/config and /v1/admin*. Returns true when handled. */
 export async function handleUsers(req, res, url, key, users, deps) {
   const { readJson, send, cfg, aiUsedToday } = deps;
   const path = url.pathname;
-  if (!path.startsWith('/v1/me') && !path.startsWith('/v1/admin')) return false;
+  if (!path.startsWith('/v1/me') && !path.startsWith('/v1/admin') && path !== '/v1/config') return false;
   const body = req.method === 'POST' ? await readJson(req, 64 * 1024) : {};
+
+  // Public remote config (no personal data): seasonal banners + social links.
+  if (path === '/v1/config' && req.method === 'GET') {
+    const conf = await users.getConfig();
+    send(res, 200, conf.remote || { seasons: [], social: {}, hideBuiltIn: false, updatedAt: 0 });
+    return true;
+  }
 
   // ---------- the user's own record ----------
   if (path === '/v1/me' && req.method === 'GET') {
@@ -314,6 +345,12 @@ export async function handleUsers(req, res, url, key, users, deps) {
       days: u.shareAdmin ? (u.days || []) : [],
       messages: (u.messages || []).slice(-10),
     });
+    return true;
+  }
+  if (path === '/v1/admin/config' && req.method === 'POST') {
+    const remote = cleanRemoteConfig(body);
+    await users.setConfig({ remote });
+    send(res, 200, remote);
     return true;
   }
   if (path === '/v1/admin/announce' && req.method === 'POST') {

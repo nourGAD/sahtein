@@ -448,3 +448,28 @@ test('coach plan: link with a code, see full days, message, and lose access when
   await call('admin', 'POST', `/v1/admin/users/${userCode('coach')}`, { coachDays: 0 });
   assert.equal((await call('coach', 'GET', '/v1/me/clients'))[0], 402);
 });
+
+test('remote config: admin saves seasons and social links, everyone reads them', async () => {
+  const { handleUsers, MemoryUsers } = await import('../src/users.js');
+  const users = new MemoryUsers();
+  const out = [];
+  const send = (res, code, body) => out.push([code, body]);
+  const deps = { readJson: async (r) => r.body, send, cfg: { userLimit: 8, globalLimit: 900, adminCode: '' }, aiUsedToday: async () => 0 };
+  const call = async (key, method, path, body = {}) => { await handleUsers({ method, body }, {}, new URL('http://x' + path), key, users, deps); return out.at(-1); };
+  await users.put('admin', { admin: true });
+  assert.equal((await call('u', 'POST', '/v1/admin/config', { seasons: [] }))[0], 403);
+  await call('admin', 'POST', '/v1/admin/config', {
+    seasons: [
+      { id: 'sale', start: '2027-01-01', end: '2027-01-10', emoji: '🎉', titleAr: 'عرض', action: 'app:mealplan' },
+      { id: 'bad', start: '2027-02-01', end: '2027-01-01', titleAr: 'x' },
+      { id: 'evil', start: '2027-01-01', end: '2027-01-02', titleAr: '<b>x', action: 'javascript:alert(1)' },
+    ],
+    social: { instagram: 'https://instagram.com/sahtein', facebook: 'http://insecure', email: 'a@b.co' },
+  });
+  const conf = (await call('anyone', 'GET', '/v1/config'))[1];
+  assert.equal(conf.seasons.length, 2);
+  assert.equal(conf.seasons[0].action, 'app:mealplan');
+  assert.equal(conf.seasons[1].action, '');
+  assert.equal(conf.seasons[1].titleAr, 'bx');
+  assert.deepEqual(conf.social, { instagram: 'https://instagram.com/sahtein', email: 'a@b.co' });
+});

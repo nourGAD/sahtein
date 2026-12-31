@@ -46,7 +46,7 @@ object Ramadan {
     fun city(id: String?) = cities.firstOrNull { it.id == id } ?: cities.first()
 
     /** Expected 1 Ramadan (Umm al-Qura / astronomical; the official start may differ by a day). */
-    private val starts = listOf(
+    internal val starts = listOf(
         LocalDate(2027, 2, 8), LocalDate(2028, 1, 28), LocalDate(2029, 1, 16), LocalDate(2030, 1, 5),
     )
 

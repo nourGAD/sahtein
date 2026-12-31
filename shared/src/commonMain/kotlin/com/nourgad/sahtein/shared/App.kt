@@ -111,8 +111,20 @@ fun SahteinApp(initialTab: Tab = Tab.TODAY) {
     val saved = remember { Saved(store) }
     val social = remember { SocialApi(ai) }
     val coachApi = remember { CoachApi { ai.installId } }
+    val configApi = remember { ConfigApi({ ai.installId }, load = { store.get("remote_cfg") }, save = { store.put("remote_cfg", it) }) }
+    val remote by rememberRemoteConfig(configApi)
     var page by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    /** Feature ids shared with the Services tab and seasonal banners. */
+    val featureActions: Map<String, () -> Unit> = mapOf(
+                                    "ai_photo" to { tab = Tab.FOOD }, "ai_label" to { tab = Tab.FOOD }, "ai_text" to { tab = Tab.FOOD },
+                                    "search" to { tab = Tab.FOOD }, "barcode" to { tab = Tab.FOOD }, "restaurants" to { tab = Tab.FOOD },
+                                    "recipes" to { tab = Tab.FOOD }, "mealplan" to { tab = Tab.FOOD }, "plan" to { tab = Tab.PLAN }, "diet" to { tab = Tab.PLAN },
+                                    "ramadan" to { tab = Tab.TODAY }, "workouts" to { tab = Tab.WORKOUTS }, "progress" to { page = "progress" },
+                                    "measurements" to { page = "measure" }, "history" to { page = "history" }, "reports" to { tab = Tab.TODAY },
+                                    "water" to { tab = Tab.TODAY }, "supplements" to { page = "supps" }, "reminders" to { tab = Tab.PLAN },
+                                    "health" to { tab = Tab.TODAY }, "friends" to { tab = Tab.FRIENDS }, "mycoach" to { tab = Tab.PLAN },
+                                    "aicoach" to { page = "coach" }, "coachdash" to { page = "coachdash" }, "account" to { tab = Tab.PLAN }, "services" to { tab = Tab.SERVICES }, "occasions" to { tab = Tab.TODAY }, "social" to { tab = Tab.SERVICES },
     var restoreTick by remember { mutableStateOf(0) }
     fun reloadAll() {
         arabic = store.get("lang")?.let { it == "ar" } ?: arabic
@@ -182,25 +194,17 @@ fun SahteinApp(initialTab: Tab = Tab.TODAY) {
                                     "progress" -> ProgressScreenIos(log, plan, saved, today, p.weightKg)
                                     "measure" -> MeasurementsScreenIos(store, today)
                                     "supps" -> SupplementsScreenIos(store, today)
-                                    "admin" -> AdminScreenIos(social)
+                                    "admin" -> AdminScreenIos(social) { page = "remoteconfig" }
                                     "guide" -> GuideScreen()
                                     "coachdash" -> CoachDashboardScreen(coachApi)
+                                    "remoteconfig" -> RemoteConfigEditor(configApi, kotlinx.datetime.LocalDate.fromEpochDays(today.toInt()).toString())
                                 }
                             } else when (tab) {
-                                Tab.TODAY -> TodayScreen(p, plan, today, log, saved, store, social, { page = it }, { tab = Tab.FOOD }) { e -> saveLog(log - e) }
+                                Tab.TODAY -> TodayScreen(p, plan, today, log, saved, store, social, { page = it }, remote, { id -> featureActions[id]?.invoke() }, { tab = Tab.FOOD }) { e -> saveLog(log - e) }
                                 Tab.FOOD -> FoodScreen(ai, today, store, plan, p.style) { added -> saveLog(log + added); tab = Tab.TODAY }
                                 Tab.WORKOUTS -> WorkoutsScreen(saved, today)
                                 Tab.FRIENDS -> FriendsScreen(friendsApi, store, today, log, plan, saved)
-                                Tab.SERVICES -> ServicesScreen(mapOf(
-                                    "ai_photo" to { tab = Tab.FOOD }, "ai_label" to { tab = Tab.FOOD }, "ai_text" to { tab = Tab.FOOD },
-                                    "search" to { tab = Tab.FOOD }, "barcode" to { tab = Tab.FOOD }, "restaurants" to { tab = Tab.FOOD },
-                                    "recipes" to { tab = Tab.FOOD }, "mealplan" to { tab = Tab.FOOD }, "plan" to { tab = Tab.PLAN }, "diet" to { tab = Tab.PLAN },
-                                    "ramadan" to { tab = Tab.TODAY }, "workouts" to { tab = Tab.WORKOUTS }, "progress" to { page = "progress" },
-                                    "measurements" to { page = "measure" }, "history" to { page = "history" }, "reports" to { tab = Tab.TODAY },
-                                    "water" to { tab = Tab.TODAY }, "supplements" to { page = "supps" }, "reminders" to { tab = Tab.PLAN },
-                                    "health" to { tab = Tab.TODAY }, "friends" to { tab = Tab.FRIENDS }, "mycoach" to { tab = Tab.PLAN },
-                                    "aicoach" to { page = "coach" }, "coachdash" to { page = "coachdash" }, "account" to { tab = Tab.PLAN },
-                                ), hide = setOf("fasting"))
+                                Tab.SERVICES -> ServicesScreen(featureActions, hide = setOf("fasting"), top = { SocialLinksCard(remote) })
                                 Tab.PLAN -> PlanScreen(p, plan, store, today, social, coachApi, { page = it }, { scope.launch { syncShared(social, store, saved, log, plan, today) } }, { reloadAll() }, { st -> val np = p.copy(style = st); profile = np; store.put("profile", np.encode()) }) { profile = null; store.remove("profile") }
                             }
                         } }
@@ -258,6 +262,7 @@ private fun Onboarding(arabic: Boolean, female: Boolean, onLang: (Boolean) -> Un
 @Composable
 private fun TodayScreen(
     profile: Profile, plan: Plan, today: Long, all: List<LogEntry>, saved: Saved, store: LocalStore, social: SocialApi, onPage: (String) -> Unit,
+    remote: com.nourgad.sahtein.domain.RemoteConfig, onFeature: (String) -> Unit,
     onAdd: () -> Unit, onRemove: (LogEntry) -> Unit,
 ) {
     val l = LocalLang.current
@@ -269,6 +274,11 @@ private fun TodayScreen(
             Text(tr(S.hello), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         }
         item { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { InboxCard(social, store) } }
+        item {
+            var dismissed by remember { mutableStateOf(store.get("season_dismissed")) }
+            SeasonalCard(kotlinx.datetime.LocalDate.fromEpochDays(today.toInt()).toString(), remote, dismissed,
+                onDismiss = { store.put("season_dismissed", it); dismissed = it }, onAction = onFeature)
+        }
         item {
             var seen by remember { mutableStateOf(store.get("guide_seen")) }
             if (seen != GUIDE_VERSION) WhatsNewCard(

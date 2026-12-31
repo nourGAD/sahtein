@@ -61,7 +61,7 @@ import kotlin.math.roundToInt
 @Composable
 fun TodayScreen(
     vm: AppVM, profile: Profile, padding: PaddingValues, onLog: (Long) -> Unit, onQuick: (Int) -> Unit, onSummary: () -> Unit,
-    onOpen: (String) -> Unit,
+    onOpen: (String) -> Unit, onFeature: (String) -> Unit = {},
 ) {
     val slots by vm.slots.collectAsStateWithLifecycle()
     val allLogs by vm.allLogs.collectAsStateWithLifecycle()
@@ -113,6 +113,11 @@ fun TodayScreen(
                     Pill("⭐ ${tr(S.levelLbl)} ${Stats.level(xp)}", Purple)
                 }
             }
+        }
+        item {
+            val remote by rememberRemoteConfig(vm.configApi)
+            var dismissed by remember { mutableStateOf(vm.seasonDismissed) }
+            SeasonalCard(LocalDate.now().toString(), remote, dismissed, onDismiss = { vm.seasonDismissed = it; dismissed = it }, onAction = onFeature)
         }
         item {
             val ctx = androidx.compose.ui.platform.LocalContext.current

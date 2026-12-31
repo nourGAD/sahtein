@@ -13,7 +13,7 @@ import androidx.compose.ui.unit.dp
 import com.nourgad.sahtein.domain.Tx
 
 /** Bump when the "What's new" list changes, so the home card shows once more. */
-const val GUIDE_VERSION = "1.7.1"
+const val GUIDE_VERSION = "1.8"
 
 private class Feature(val id: String, val emoji: String, val title: Tx, val how: Tx)
 private class Section(val title: Tx, val items: List<Feature>)
@@ -22,6 +22,12 @@ private var nextAuto = 0
 private fun f(emoji: String, en: String, ar: String, howEn: String, howAr: String, id: String = "f${nextAuto++}") = Feature(id, emoji, Tx(en, ar), Tx(howEn, howAr))
 
 private val whatsNew = listOf(
+    f("🎉", "Occasions", "المناسبات",
+        "Christmas, New Year, Ramadan, the two Eids and Sham El-Nessim each come with a banner and a healthy tip.",
+        "الكريسماس ورأس السنة ورمضان والعيدين وشم النسيم، كل مناسبة ليها بانر ونصيحة صحية.", id = "occasions"),
+    f("🤝", "Follow us", "تابعنا",
+        "Our social pages and contact are at the top of the Services tab.",
+        "صفحاتنا على السوشيال والتواصل معانا فوق في تاب الخدمات.", id = "social"),
     f("🧩", "Services tab", "تاب الخدمات",
         "Every feature in one place: tap a tile to open it, or ℹ️ to see how it works.",
         "كل مزايا التطبيق في مكان واحد: دوس على الخدمة تفتحها، أو ℹ️ تعرف بتشتغل إزاي.", id = "services"),
@@ -139,11 +145,12 @@ fun WhatsNewCard(onOpen: () -> Unit, onDismiss: () -> Unit) {
  * ℹ️ explains how to use it. Features in [hide] don't exist on this platform.
  */
 @Composable
-fun ServicesScreen(actions: Map<String, () -> Unit>, hide: Set<String> = emptySet(), contentPadding: PaddingValues = PaddingValues(16.dp)) {
+fun ServicesScreen(actions: Map<String, () -> Unit>, hide: Set<String> = emptySet(), contentPadding: PaddingValues = PaddingValues(16.dp), top: @Composable () -> Unit = {}) {
     val l = LocalLang.current
     var info by remember { mutableStateOf<Feature?>(null) }
     LazyColumn(contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { BentoHeader(l.pick("Services", "الخدمات"), l.pick("Everything Sahtein does, one tap away", "كل خدمات صحتين في دوسة")) }
+        item { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { top() } }
         item {
             AppCard(color = MaterialTheme.colorScheme.primaryContainer) {
                 Text("✨ " + l.pick("What's new", "الجديد"), style = MaterialTheme.typography.titleMedium)

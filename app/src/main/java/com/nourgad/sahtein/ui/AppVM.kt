@@ -330,10 +330,17 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     // ---------- v0.5: sharing, group feed, coach messages, admin ----------
     val social = com.nourgad.sahtein.data.SocialClient(app)
     /** Same install id as SocialClient (prefs "sahtein"/install_id). */
-    val coachApi = com.nourgad.sahtein.shared.CoachApi {
+    private fun installIdNow(): String {
         val prefs = getApplication<Application>().getSharedPreferences("sahtein", android.content.Context.MODE_PRIVATE)
-        prefs.getString("install_id", null) ?: java.util.UUID.randomUUID().toString().also { prefs.edit().putString("install_id", it).apply() }
+        return prefs.getString("install_id", null) ?: java.util.UUID.randomUUID().toString().also { prefs.edit().putString("install_id", it).apply() }
     }
+    val coachApi = com.nourgad.sahtein.shared.CoachApi { installIdNow() }
+    private val remotePrefs get() = getApplication<Application>().getSharedPreferences("sahtein_remote", android.content.Context.MODE_PRIVATE)
+    val configApi = com.nourgad.sahtein.shared.ConfigApi({ installIdNow() },
+        load = { remotePrefs.getString("json", null) }, save = { remotePrefs.edit().putString("json", it).apply() })
+    var seasonDismissed: String?
+        get() = remotePrefs.getString("dismissed", null)
+        set(v) { remotePrefs.edit().putString("dismissed", v).apply() }
     fun setCoachLinked(on: Boolean) {
         val ctx = getApplication<Application>()
         val was = Prefs.coachLinked(ctx); Prefs.setCoachLinked(ctx, on)
