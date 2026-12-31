@@ -246,7 +246,7 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
                 composable("admin/{code}") { e -> AdminUserScreen(vm, e.arguments?.getString("code") ?: "", padding) }
                 composable("mealplan") {
                     val ctx = androidx.compose.ui.platform.LocalContext.current
-                    val planPrefs = remember { ctx.getSharedPreferences("sahtein_plan", android.content.Context.MODE_PRIVATE) }
+                    val planPrefs = androidx.compose.runtime.remember { ctx.getSharedPreferences("sahtein_plan", android.content.Context.MODE_PRIVATE) }
                     MealPlanScreen(dayTargetNow(vm, profile), com.nourgad.sahtein.domain.DietStyle.from(profile.dietStyle),
                         initialBudget = planPrefs.getInt("budget", 0).takeIf { it > 0 },
                         onBudget = { b -> planPrefs.edit().putInt("budget", b ?: 0).apply() }, onShare = { text ->
