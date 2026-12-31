@@ -85,3 +85,10 @@ object Seasons {
         return candidates.firstOrNull { !it.off && todayIso >= it.start && todayIso <= it.end }
     }
 }
+
+/** Store links used in every share text. */
+object StoreLinks {
+    const val PLAY = "https://play.google.com/store/apps/details?id=com.nourgad.sahtein"
+    const val APPLE = "https://apps.apple.com/app/id6852425774"
+    fun text(arabic: Boolean) = if (arabic) "أندرويد: $PLAY\nآيفون: $APPLE" else "Android: $PLAY\niPhone: $APPLE"
+}

@@ -17,6 +17,19 @@ export function newCode() {
   return Array.from(b, (x) => CODE_CHARS[x % CODE_CHARS.length]).join('');
 }
 
+/** A short id for a member inside one group (never the install id itself). */
+export const memberId = (code, k) => crypto.createHash('sha256').update(`${code}:${k}`).digest('hex').slice(0, 12);
+
+/** Preset encouragements only (no free text between strangers). */
+export const CHEERS = {
+  clap: (n) => `👏 ${n}: كمّل يا بطل! · Keep going!`,
+  fire: (n) => `🔥 ${n}: التزامك جامد · Great streak!`,
+  gym: (n) => `💪 ${n}: يلا على التمرين! · Time to train!`,
+  water: (n) => `💧 ${n}: متنساش تشرب ماية · Drink some water!`,
+  star: (n) => `⭐ ${n}: فخور بيك · Proud of you!`,
+};
+const CHEERS_PER_DAY = 20;
+
 /** Public view of a group for one member. */
 export function view(code, g, me, week, profiles = new Map()) {
   const scores = (g.scores && g.scores[week]) || {};
@@ -25,6 +38,7 @@ export function view(code, g, me, week, profiles = new Map()) {
     points: scores[k]?.p || 0,
     streak: scores[k]?.s || 0,
     me: k === me,
+    id: memberId(code, k),
     ...profileView(profiles.get(k)),
   })).sort((a, b) => b.points - a.points);
   return { code, title: g.title || '', members };
@@ -169,6 +183,25 @@ export async function handleGroups(req, res, url, installId, groups, readJson, s
     if (r.error === 'not_found') { send(res, 404, r); return true; }
     if (r.error === 'full') { send(res, 409, r); return true; }
     send(res, 200, view(code, r.g, me, ''));
+    return true;
+  }
+  if (path === '/v1/groups/cheer') {
+    const code = cleanCode(body.code);
+    const make = CHEERS[String(body.kind)];
+    const g = CODE.test(code) ? await groups.get(code) : null;
+    if (!g || !g.members[me] || !make || !users) { send(res, 404, { error: 'not_found' }); return true; }
+    const target = Object.keys(g.members).find((k) => k !== me && memberId(code, k) === String(body.to));
+    if (!target) { send(res, 404, { error: 'not_found' }); return true; }
+    const day = new Date().toISOString().slice(0, 10);
+    const sender = (await users.get(me)) || {};
+    const used = sender.cheerDay === day ? sender.cheerCount || 0 : 0;
+    if (used >= CHEERS_PER_DAY) { send(res, 429, { error: 'too_many' }); return true; }
+    await users.put(me, { cheerDay: day, cheerCount: used + 1 });
+    const to = (await users.get(target)) || {};
+    const from = g.members[me].name || '🙂';
+    const msg = { id: crypto.randomUUID().slice(0, 8), text: make(from), from, at: Date.now(), read: false, kind: 'cheer' };
+    await users.put(target, { messages: [...(to.messages || []), msg].slice(-20) });
+    send(res, 200, { ok: true });
     return true;
   }
   if (path === '/v1/groups/score') {

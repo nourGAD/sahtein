@@ -335,6 +335,13 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         return prefs.getString("install_id", null) ?: java.util.UUID.randomUUID().toString().also { prefs.edit().putString("install_id", it).apply() }
     }
     val coachApi = com.nourgad.sahtein.shared.CoachApi { installIdNow() }
+    val cheersApi = com.nourgad.sahtein.ui.CheersApi { installIdNow() }
+    private val customPrefs get() = getApplication<Application>().getSharedPreferences("sahtein_custom", android.content.Context.MODE_PRIVATE)
+    /** The user's own exercises (with machine photos); applied at start so they show up everywhere. */
+    val customExercises = com.nourgad.sahtein.domain.CustomExerciseStore(
+        get = { customPrefs.getString(it, null) },
+        put = { k, v -> customPrefs.edit().apply { if (v == null) remove(k) else putString(k, v) }.apply() },
+    ).also { it.apply() }
     private val remotePrefs get() = getApplication<Application>().getSharedPreferences("sahtein_remote", android.content.Context.MODE_PRIVATE)
     val configApi = com.nourgad.sahtein.shared.ConfigApi({ installIdNow() },
         load = { remotePrefs.getString("json", null) }, save = { remotePrefs.edit().putString("json", it).apply() })

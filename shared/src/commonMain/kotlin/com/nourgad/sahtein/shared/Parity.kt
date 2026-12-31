@@ -118,7 +118,7 @@ internal fun InboxCard(api: SocialApi, store: LocalStore) {
         TextButton(onClick = { store.put("ann_seen", m.annId!!); me = m.copy(annId = null) }) { Text(l.pick("Got it", "تمام")) }
     }
     if (m.messages.isNotEmpty()) AppCard {
-        Text("💬 " + l.pick("Messages from your coach", "رسايل من الكوتش"), style = MaterialTheme.typography.titleMedium)
+        Text("💬 " + l.pick("Messages", "رسايل ليك"), style = MaterialTheme.typography.titleMedium)
         m.messages.forEach { Text("• ${it.text}", modifier = Modifier.padding(top = 4.dp)) }
         TextButton(onClick = { scope.launch { api.markRead(m.messages.map { it.id }); me = m.copy(messages = emptyList()) } }) { Text(l.pick("Mark as read", "قريتها")) }
     }

@@ -1,5 +1,7 @@
 package com.nourgad.sahtein.shared
 
+import androidx.compose.ui.graphics.toComposeImageBitmap
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -270,3 +272,9 @@ actual fun sharePdf(fileName: String, html: String) {
     data.writeToURL(url, true)
     presentShare(listOf(url))
 }
+
+@OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+actual fun decodeBase64Image(base64: String): androidx.compose.ui.graphics.ImageBitmap? = runCatching {
+    val bytes = kotlin.io.encoding.Base64.Default.decode(base64)
+    org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap()
+}.getOrNull()

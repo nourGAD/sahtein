@@ -173,7 +173,7 @@ object ShareReport {
             appendLine("⭐ ${lang.t(S.topFoods)}: ${r.topFoods.joinToString("، ") { it.first }}")
         }
         appendLine()
-        append(lang.pick("Tracked with Sahtein: $PLAY_URL", "متسجل على تطبيق صحتين: $PLAY_URL"))
+        append(lang.pick("Tracked with Sahtein:\n${com.nourgad.sahtein.domain.StoreLinks.text(false)}", "متسجل على تطبيق صحتين:\n${com.nourgad.sahtein.domain.StoreLinks.text(true)}"))
     }
 
     /** A4 PDF (several pages if needed) in the app cache, ready to share or print. */

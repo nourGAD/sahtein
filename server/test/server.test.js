@@ -473,3 +473,21 @@ test('remote config: admin saves seasons and social links, everyone reads them',
   assert.equal(conf.seasons[1].titleAr, 'bx');
   assert.deepEqual(conf.social, { instagram: 'https://instagram.com/sahtein', email: 'a@b.co' });
 });
+
+test('friends can send preset cheers to each other inside a group', async () => {
+  const { handleGroups, MemoryGroups, memberKey } = await import('../src/groups.js');
+  const { MemoryUsers } = await import('../src/users.js');
+  const groups = new MemoryGroups(); const users = new MemoryUsers();
+  const out = []; const send = (res, code, body) => out.push([code, body]);
+  const A = '123e4567-e89b-12d3-a456-426614174000', B = '223e4567-e89b-12d3-a456-426614174000';
+  const call = async (id, method, path, body = {}, q = '') => { await handleGroups({ method, body }, {}, new URL('http://x' + path + q), id, groups, async (r) => r.body, send, users); return out.at(-1); };
+  const g = (await call(A, 'POST', '/v1/groups', { name: 'Ali', title: 'Gym' }))[1];
+  await call(B, 'POST', '/v1/groups/join', { code: g.code, name: 'Mona' });
+  const v = (await call(A, 'GET', `/v1/groups/${g.code}`, {}, '?week=2027-01-04'))[1];
+  const mona = v.members.find((m) => !m.me);
+  assert.match(mona.id, /^[0-9a-f]{12}$/);
+  assert.equal((await call(A, 'POST', '/v1/groups/cheer', { code: g.code, to: mona.id, kind: 'clap' }))[0], 200);
+  assert.equal((await call(A, 'POST', '/v1/groups/cheer', { code: g.code, to: mona.id, kind: 'free text' }))[0], 404);
+  const msgs = (await users.get(memberKey(B))).messages;
+  assert.equal(msgs.length, 1); assert.match(msgs[0].text, /Ali/);
+});

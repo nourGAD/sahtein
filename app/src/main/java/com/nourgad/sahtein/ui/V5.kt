@@ -121,7 +121,7 @@ fun CoachMessagesCard(vm: AppVM) {
     val msgs = vm.me.value?.messages.orEmpty()
     if (msgs.isEmpty()) return
     AppCard(color = MaterialTheme.colorScheme.primaryContainer) {
-        Text("💬 ${tr(S.coachMessage)}", fontWeight = FontWeight.SemiBold)
+        Text("💬 " + LocalLang.current.pick("Messages for you", "رسايل ليك"), fontWeight = FontWeight.SemiBold)
         msgs.forEach { m ->
             Spacer(Modifier.height(6.dp))
             Text(m.text)

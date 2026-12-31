@@ -62,3 +62,6 @@ expect fun webAuth(url: String, callbackScheme: String, onResult: (String?) -> U
 
 /** Turns simple HTML into a PDF file and opens the share sheet (save, print, WhatsApp…). */
 expect fun sharePdf(fileName: String, html: String)
+
+/** Decodes a base64 JPEG/PNG (as the photo picker returns) into an image, or null. */
+expect fun decodeBase64Image(base64: String): androidx.compose.ui.graphics.ImageBitmap?

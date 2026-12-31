@@ -90,7 +90,13 @@ private val BAR = Tx("Pull-up bar", "عقلة")
 private fun t(en: String, ar: String) = Tx(en, ar)
 
 object ExerciseDb {
-    val all: List<Exercise> = listOf(
+    /** The user's own exercises (set by the app at start and whenever they change). */
+    var custom: List<Exercise> = emptyList()
+        set(v) { field = v; cachedAll = base + v; cachedById = cachedAll.associateBy { it.id } }
+    val all: List<Exercise> get() = cachedAll
+    val byId: Map<String, Exercise> get() = cachedById
+
+    private val base: List<Exercise> = listOf(
         // ---------------- CHEST ----------------
         Exercise("bench_press", t("Barbell bench press", "بنش برس بالبار"), Muscle.CHEST, Place.GYM, BARBELL, 2,
             listOf(t("Lie on the bench, eyes under the bar, feet flat.", "نام على البنش وعينك تحت البار ورجلك على الأرض."),
@@ -402,7 +408,8 @@ object ExerciseDb {
             listOf(t("Jumping too high", "النط عالي زيادة")), reps = "60 s", restSec = 60, met = 10.0),
     )
 
-    val byId: Map<String, Exercise> = all.associateBy { it.id }
+    private var cachedAll: List<Exercise> = base
+    private var cachedById: Map<String, Exercise> = base.associateBy { it.id }
 
     fun forMuscle(m: Muscle, place: Place) = all.filter { it.muscle == m && it.place == place }
 }

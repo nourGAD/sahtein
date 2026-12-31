@@ -13,7 +13,7 @@ import androidx.compose.ui.unit.dp
 import com.nourgad.sahtein.domain.Tx
 
 /** Bump when the "What's new" list changes, so the home card shows once more. */
-const val GUIDE_VERSION = "1.8"
+const val GUIDE_VERSION = "1.9"
 
 private class Feature(val id: String, val emoji: String, val title: Tx, val how: Tx)
 private class Section(val title: Tx, val items: List<Feature>)
@@ -22,6 +22,15 @@ private var nextAuto = 0
 private fun f(emoji: String, en: String, ar: String, howEn: String, howAr: String, id: String = "f${nextAuto++}") = Feature(id, emoji, Tx(en, ar), Tx(howEn, howAr))
 
 private val whatsNew = listOf(
+    f("📸", "Your own exercises with photos", "تمارينك بصورة الجهاز",
+        "Add any exercise or machine, take a photo of it, and log its sets and reps.",
+        "ضيف أي تمرين أو جهاز، صوّره، وسجّل جولاته وعدّاته.", id = "workouts"),
+    f("👏", "Cheer your friends", "شجّع صحابك",
+        "Tap 👏 next to a friend in your challenge group to send encouragement.",
+        "دوس 👏 جنب صاحبك في جروب التحدي وابعتله تشجيع.", id = "friends"),
+    f("🍩", "More places", "أماكن أكتر",
+        "Hardee's, Burger King, Domino's, Starbucks, Cinnabon, Dunkin', oriental sweets and crepes.",
+        "هارديز وبرجر كينج ودومينوز وستاربكس وسينابون ودانكن والحلويات الشرقي والكريب.", id = "restaurants"),
     f("🎉", "Occasions", "المناسبات",
         "Christmas, New Year, Ramadan, the two Eids and Sham El-Nessim each come with a banner and a healthy tip.",
         "الكريسماس ورأس السنة ورمضان والعيدين وشم النسيم، كل مناسبة ليها بانر ونصيحة صحية.", id = "occasions"),

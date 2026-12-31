@@ -99,8 +99,8 @@ fun launchReview(context: Context, onDone: () -> Unit = {}) {
 
 fun shareApp(context: Context, lang: com.nourgad.sahtein.domain.LangCtx) {
     val text = lang.pick(
-        "I'm tracking my food and workouts with Sahtein 🍽️💪 Free and in Arabic: $PLAY_URL",
-        "بسجل أكلي وتمريني على صحتين 🍽️💪 مجاني وبالعربي: $PLAY_URL",
+        "I'm tracking my food and workouts with Sahtein 🍽️💪 Free and in Arabic:\n${com.nourgad.sahtein.domain.StoreLinks.text(false)}",
+        "بسجل أكلي وتمريني على صحتين 🍽️💪 مجاني وبالعربي:\n${com.nourgad.sahtein.domain.StoreLinks.text(true)}",
     )
     context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), lang.t(S.share)))
 }
@@ -143,7 +143,7 @@ fun GoalCard(profile: Profile, weights: List<WeightEntry>, today: Long) {
         }
         if (!plan.under18) f.eta?.let {
             StatRow(if (f.etaFromTrend) tr(S.goalEta) else tr(S.goalEtaPlan),
-                it.toJavaLocalDate().format(DateTimeFormatter.ofPattern("d MMM yyyy")))
+                etaLabel(it, lang.arabic))
         }
         if (f.trendKgWeek == null) {
             Text(tr(S.goalNeedWeights), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -362,8 +362,8 @@ fun FriendsScreen(vm: AppVM, padding: PaddingValues) {
             item(key = c) {
                 GroupCard(vm, c, groups[c], onShare = {
                     val text = lang.pick(
-                        "Join my Sahtein challenge 🏁 Code: $c\nGet the app: $PLAY_URL",
-                        "تعالى نتحدى بعض على صحتين 🏁 الكود: $c\nحمّل التطبيق: $PLAY_URL",
+                        "Join my Sahtein challenge 🏁 Code: $c\nGet the app:\n${com.nourgad.sahtein.domain.StoreLinks.text(false)}",
+                        "تعالى نتحدى بعض على صحتين 🏁 الكود: $c\nحمّل التطبيق:\n${com.nourgad.sahtein.domain.StoreLinks.text(true)}",
                     )
                     ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text),
                         lang.t(S.share)))
@@ -425,6 +425,7 @@ private fun GroupCard(vm: AppVM, code: String, g: FriendGroup?, onShare: () -> U
                         fontWeight = if (m.me) FontWeight.Bold else FontWeight.Normal)
                     if (m.streak > 0) Text("🔥${m.streak}  ", style = MaterialTheme.typography.labelSmall)
                     Text("${m.points}", fontWeight = FontWeight.SemiBold)
+                    if (!m.me) CheerButton(vm.cheersApi, code, m.id, m.name)
                 }
             }
         }

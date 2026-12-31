@@ -216,7 +216,7 @@ internal fun dayReport(day: Long, entries: List<LogEntry>, plan: Plan, saved: Sa
             "بروتين ${mine.sumOf { it.p }.roundToInt()} جم · كارب ${mine.sumOf { it.c }.roundToInt()} جم · دهون ${mine.sumOf { it.f }.roundToInt()} جم"))
         appendLine(l.pick("Water: ${saved.water(day)} glasses · Workouts: ${saved.workouts(day)}", "الماية: ${saved.water(day)} كوبايات · التمارين: ${saved.workouts(day)}"))
         if (mine.isNotEmpty()) { appendLine(); mine.forEach { appendLine("• ${it.name(l)} (${it.detail}) — ${it.kcal.roundToInt()}") } }
-        appendLine(); append("play.google.com/store/apps/details?id=com.nourgad.sahtein")
+        appendLine(); append(com.nourgad.sahtein.domain.StoreLinks.text(l.arabic))
     }
 }
 
@@ -236,7 +236,7 @@ internal fun periodReport(days: Int, today: Long, entries: List<LogEntry>, plan:
             appendLine()
             range.forEach { d -> appendLine("${dayLabel(d)}: ${entries.filter { it.day == d }.sumOf { it.kcal }.roundToInt()}") }
         }
-        appendLine(); append("play.google.com/store/apps/details?id=com.nourgad.sahtein")
+        appendLine(); append(com.nourgad.sahtein.domain.StoreLinks.text(l.arabic))
     }
 }
 
@@ -299,10 +299,11 @@ internal fun BackupCard(store: LocalStore, today: Long, onRestored: () -> Unit) 
 
 // ---------- friends' challenge ----------
 
-internal data class FriendMember(val name: String, val points: Int, val streak: Int, val me: Boolean)
+internal data class FriendMember(val name: String, val points: Int, val streak: Int, val me: Boolean, val id: String = "")
 internal data class FriendGroup(val code: String, val title: String, val members: List<FriendMember>)
 
 internal class FriendsApi(private val ai: AiApi) {
+    val installId: String get() = ai.installId
     private val base = "https://sahtein-ai-599950855353.europe-west1.run.app"
     private val client = HttpClient { install(HttpTimeout) { requestTimeoutMillis = 20_000 }; expectSuccess = false }
 
@@ -335,7 +336,7 @@ internal class FriendsApi(private val ai: AiApi) {
         fun JsonObject.s(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull.orEmpty()
         fun JsonObject.i(k: String) = (this[k] as? JsonPrimitive)?.intOrNull ?: 0
         val members = (j["members"] as? JsonArray).orEmpty().map { it.jsonObject }.map {
-            FriendMember(it.s("name"), it.i("points"), it.i("streak"), (it["me"] as? JsonPrimitive)?.booleanOrNull == true)
+            FriendMember(it.s("name"), it.i("points"), it.i("streak"), (it["me"] as? JsonPrimitive)?.booleanOrNull == true, it.s("id"))
         }.sortedByDescending { it.points }
         return FriendGroup(j.s("code"), j.s("title"), members)
     }
@@ -343,6 +344,7 @@ internal class FriendsApi(private val ai: AiApi) {
 
 @Composable
 internal fun FriendsScreen(api: FriendsApi, store: LocalStore, today: Long, entries: List<LogEntry>, plan: Plan, saved: Saved) {
+    val cheers = remember { CheersApi { api.installId } }
     val l = LocalLang.current
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf(store.get("nickname").orEmpty()) }
@@ -424,14 +426,14 @@ internal fun FriendsScreen(api: FriendsApi, store: LocalStore, today: Long, entr
                             Text(g?.title ?: c, style = MaterialTheme.typography.titleMedium)
                             Text(l.pick("Code: $c", "الكود: $c"), style = MaterialTheme.typography.bodySmall)
                         }
-                        TextButton(onClick = { shareText(l.pick("Join my Sahtein challenge group with code $c\nplay.google.com/store/apps/details?id=com.nourgad.sahtein",
-                            "ادخل جروب التحدي بتاعي في صحتين بالكود $c\nplay.google.com/store/apps/details?id=com.nourgad.sahtein")) }) { Text(l.pick("Invite", "اعزم")) }
+                        TextButton(onClick = { shareText(l.pick("Join my Sahtein challenge group with code $c\n", "ادخل جروب التحدي بتاعي في صحتين بالكود $c\n") + com.nourgad.sahtein.domain.StoreLinks.text(l.arabic)) }) { Text(l.pick("Invite", "اعزم")) }
                     }
                     g?.members?.forEachIndexed { i, m ->
                         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(listOf("🥇", "🥈", "🥉").getOrElse(i) { "${i + 1}." }, modifier = Modifier.width(32.dp))
                             Text(m.name + if (m.me) l.pick(" (you)", " (إنت)") else "", Modifier.weight(1f), fontWeight = if (m.me) FontWeight.Bold else FontWeight.Normal)
                             Text("🔥${m.streak}  ${m.points}", fontWeight = FontWeight.SemiBold)
+                            if (!m.me) CheerButton(cheers, c, m.id, m.name)
                         }
                     } ?: Text(l.pick("Loading…", "بيحمّل…"), style = MaterialTheme.typography.bodySmall)
                     TextButton(onClick = { scope.launch { api.leave(c); groups.remove(c); saveCodes(codes - c) } }) {

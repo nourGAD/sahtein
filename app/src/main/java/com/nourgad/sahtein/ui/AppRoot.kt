@@ -219,7 +219,8 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
                         onMuscle = { nav.navigate("muscle/${it.name}/${place.name}") },
                         onPlan = { nav.navigate("plan/$it") },
                         hasActive = vm.activeSets.isNotEmpty(),
-                        onResume = { nav.navigate("active") }, onCustom = { nav.navigate("customWorkout") })
+                        onResume = { nav.navigate("active") }, onCustom = { nav.navigate("customWorkout") },
+                        custom = vm.customExercises, onExercise = { nav.navigate("exercise/$it") })
                 }
                 composable("muscle/{m}/{p}") { e ->
                     val m = Muscle.valueOf(e.arguments?.getString("m") ?: Muscle.CHEST.name)
@@ -230,7 +231,7 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
                     ExerciseScreen(e.arguments?.getString("id") ?: "", padding, onLogThis = { ex ->
                         vm.startWorkout(lang.t(ex.name), listOf(ex.id)) { ex.sets }
                         nav.navigate("active")
-                    })
+                    }, custom = vm.customExercises)
                 }
                 composable("plan/{id}") { e ->
                     PlanScreen(e.arguments?.getString("id") ?: "", padding,
@@ -270,6 +271,7 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
                 composable("services") {
                     val remote by rememberRemoteConfig(vm.configApi)
                     ServicesScreen(featureActions, contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp)) {
+                        AdvertiseCard(remote)
                         SocialLinksCard(remote)
                     }
                 }

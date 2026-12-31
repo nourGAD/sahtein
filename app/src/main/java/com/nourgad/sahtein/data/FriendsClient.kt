@@ -12,7 +12,7 @@ import java.util.UUID
 
 data class FriendMember(
     val name: String, val points: Int, val streak: Int, val me: Boolean,
-    val level: Int = 1, val onTarget7: Int = 0, val workouts7: Int = 0, val sharesMeals: Boolean = false,
+    val level: Int = 1, val onTarget7: Int = 0, val workouts7: Int = 0, val sharesMeals: Boolean = false, val id: String = "",
 )
 data class FriendGroup(val code: String, val title: String, val members: List<FriendMember>)
 
@@ -86,7 +86,7 @@ class FriendsClient(private val context: Context) {
             val m = arr.getJSONObject(it)
             FriendMember(
                 m.optString("name"), m.optInt("points"), m.optInt("streak"), m.optBoolean("me"),
-                m.optInt("level", 1), m.optInt("onTarget7"), m.optInt("workouts7"), m.optBoolean("sharesMeals"),
+                m.optInt("level", 1), m.optInt("onTarget7"), m.optInt("workouts7"), m.optBoolean("sharesMeals"), m.optString("id"),
             )
         }.sortedByDescending { it.points }
         return FriendGroup(j.optString("code"), j.optString("title"), members)

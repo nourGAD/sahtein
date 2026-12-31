@@ -57,6 +57,7 @@ fun WorkoutsScreen(
     profile: Profile, padding: PaddingValues, place: Place, onPlace: (Place) -> Unit,
     onMuscle: (Muscle) -> Unit, onPlan: (String) -> Unit, hasActive: Boolean, onResume: () -> Unit, onCustom: () -> Unit,
     trained: Set<Muscle> = emptySet(),
+    custom: com.nourgad.sahtein.domain.CustomExerciseStore? = null, onExercise: (String) -> Unit = {},
 ) {
     val rec = WorkoutPlans.recommended(profile.female, place)
     LazyColumn(
@@ -99,6 +100,7 @@ fun WorkoutsScreen(
         }
         item { BodyMap(onMuscle = onMuscle, trained = trained) }
         item { OutlinedButton(onClick = onCustom, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(LocalLang.current.pick("Build my own workout", "صمّم تمرينك بنفسك")) } }
+        if (custom != null) item { MyExercisesCard(custom, place, onExercise) }
         item { SectionTitle(tr(S.plans)) }
         WorkoutPlans.all.filter { it.place == place && it.id != rec.id }.forEach { p ->
             item {
@@ -179,7 +181,7 @@ fun openYoutube(context: android.content.Context, e: Exercise, arabic: Boolean =
 }
 
 @Composable
-fun ExerciseScreen(id: String, padding: PaddingValues, onLogThis: (Exercise) -> Unit) {
+fun ExerciseScreen(id: String, padding: PaddingValues, onLogThis: (Exercise) -> Unit, custom: com.nourgad.sahtein.domain.CustomExerciseStore? = null) {
     val e = ExerciseDb.byId[id] ?: return
     val ctx = LocalContext.current
     val lang = LocalLang.current
@@ -189,6 +191,13 @@ fun ExerciseScreen(id: String, padding: PaddingValues, onLogThis: (Exercise) -> 
     ) {
         item {
             BentoHeader(tr(e.name), tr(e.muscle.label), Icons.Default.FitnessCenter)
+        }
+        if (custom != null && com.nourgad.sahtein.domain.CustomExerciseStore.isCustom(e.id)) item {
+            ExercisePhoto(custom, e.id, 220.dp)
+            e.steps.firstOrNull()?.let { Text("📝 " + tr(it)) }
+            androidx.compose.material3.Button(onClick = { onLogThis(e) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Text(lang.pick("Log my sets", "سجّل جولاتي"))
+            }
         }
         item {
             Button(onClick = { openYoutube(ctx, e, uiArabic = lang.arabic) }, modifier = Modifier.fillMaxWidth()) {

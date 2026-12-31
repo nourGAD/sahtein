@@ -208,10 +208,7 @@ fun PlanSummary(
         StatRow(tr(S.protein), "${plan.proteinG} ${tr(S.g)}")
         StatRow(tr(S.carbs), "${plan.carbsG} ${tr(S.g)}")
         StatRow(tr(S.fat), "${plan.fatG} ${tr(S.g)}")
-        plan.goalDate?.let {
-            StatRow(tr(S.goalDate), it.toJavaLocalDate().format(DateTimeFormatter.ofPattern("d MMM yyyy")))
-            StatRow(tr(S.pace), "${"%.2f".format(plan.paceKgWeek)} ${tr(S.kg)}")
-        }
+        GoalEtaSection(plan, weight, goal)
     }
     AppCard {
         Text(tr(S.meals), fontWeight = FontWeight.SemiBold)

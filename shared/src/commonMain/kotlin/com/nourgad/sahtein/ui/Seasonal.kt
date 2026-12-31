@@ -171,3 +171,25 @@ fun RemoteConfigEditor(api: ConfigApi, todayIso: String, contentPadding: Padding
         }
     }
 }
+
+
+/** "Advertise with us": opens WhatsApp (the admin's link, or the default) with a ready message. */
+@Composable
+fun AdvertiseCard(config: RemoteConfig) {
+    val l = LocalUriHandler.current
+    val lang = LocalLang.current
+    val wa = (config.social.links["whatsapp"] ?: SocialLinks.defaults.links.getValue("whatsapp")).substringBefore('?')
+    AppCard(color = MaterialTheme.colorScheme.secondaryContainer) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("📣", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(end = 10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(lang.pick("Advertise with us", "أعلن معانا"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(lang.pick("Healthy food brand, gym, clinic or supplements? Reach Sahtein users.",
+                    "عندك براند أكل صحي أو جيم أو عيادة أو مكملات؟ اوصل لمستخدمين صحتين."), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Button(onClick = {
+            runCatching { l.openUri(wa + "?text=" + com.nourgad.sahtein.domain.urlEncode(lang.pick("Hi, I'd like to advertise on Sahtein.", "أهلاً، عايز أعلن على تطبيق صحتين."))) }
+        }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) { Text(lang.pick("Contact us on WhatsApp", "كلّمنا على واتساب")) }
+    }
+}

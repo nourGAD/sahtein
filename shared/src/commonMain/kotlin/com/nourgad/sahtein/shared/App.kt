@@ -111,6 +111,7 @@ fun SahteinApp(initialTab: Tab = Tab.TODAY) {
     val saved = remember { Saved(store) }
     val social = remember { SocialApi(ai) }
     val coachApi = remember { CoachApi { ai.installId } }
+    val customEx = remember { com.nourgad.sahtein.domain.CustomExerciseStore({ store.get(it) }, { k, v -> if (v == null) store.remove(k) else store.put(k, v) }).also { it.apply() } }
     val configApi = remember { ConfigApi({ ai.installId }, load = { store.get("remote_cfg") }, save = { store.put("remote_cfg", it) }) }
     val remote by rememberRemoteConfig(configApi)
     var page by remember { mutableStateOf<String?>(null) }
@@ -203,9 +204,9 @@ fun SahteinApp(initialTab: Tab = Tab.TODAY) {
                             } else when (tab) {
                                 Tab.TODAY -> TodayScreen(p, plan, today, log, saved, store, social, { page = it }, remote, { id -> featureActions[id]?.invoke() }, { tab = Tab.FOOD }) { e -> saveLog(log - e) }
                                 Tab.FOOD -> FoodScreen(ai, today, store, plan, p.style) { added -> saveLog(log + added); tab = Tab.TODAY }
-                                Tab.WORKOUTS -> WorkoutsScreen(saved, today)
+                                Tab.WORKOUTS -> WorkoutsScreen(saved, today, customEx)
                                 Tab.FRIENDS -> FriendsScreen(friendsApi, store, today, log, plan, saved)
-                                Tab.SERVICES -> ServicesScreen(featureActions, hide = setOf("fasting"), top = { SocialLinksCard(remote) })
+                                Tab.SERVICES -> ServicesScreen(featureActions, hide = setOf("fasting"), top = { AdvertiseCard(remote); SocialLinksCard(remote) })
                                 Tab.PLAN -> PlanScreen(p, plan, store, today, social, coachApi, { page = it }, { scope.launch { syncShared(social, store, saved, log, plan, today) } }, { reloadAll() }, { st -> val np = p.copy(style = st); profile = np; store.put("profile", np.encode()) }) { profile = null; store.remove("profile") }
                             }
                         } }
@@ -275,6 +276,23 @@ private fun TodayScreen(
             Text(tr(S.hello), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         }
         item { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { InboxCard(social, store) } }
+        item {
+            // Reminders are off until the user turns them on: ask once here instead of hiding it in My plan.
+            var asked by remember { mutableStateOf(store.get("rem_on") != null) }
+            val l = LocalLang.current
+            if (!asked) AppCard(color = MaterialTheme.colorScheme.secondaryContainer) {
+                Text("🔔 " + l.pick("Turn on reminders?", "تشغّل التذكيرات؟"), style = MaterialTheme.typography.titleMedium)
+                Text(l.pick("Meal and water reminders help you keep logging. You can change the times in My plan.",
+                    "تذكير الوجبات والماية بيساعدك تفضل تسجّل. تقدر تغيّر المواعيد من خطتي."), style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                    Button(onClick = {
+                        store.put("rem_on", "1"); asked = true
+                        Reminders.schedule(reminderList(store, l)) { ok -> if (!ok) store.put("rem_on", "0") }
+                    }) { Text(l.pick("Turn on", "شغّلها")) }
+                    TextButton(onClick = { store.put("rem_on", "0"); asked = true }) { Text(l.pick("Not now", "مش دلوقتي")) }
+                }
+            }
+        }
         item {
             var dismissed by remember { mutableStateOf(store.get("season_dismissed")) }
             SeasonalCard(kotlinx.datetime.LocalDate.fromEpochDays(today.toInt()).toString(), remote, dismissed,
@@ -430,7 +448,7 @@ private fun FoodScreen(ai: AiApi, today: Long, store: LocalStore, plan: Plan, st
 }
 
 @Composable
-private fun WorkoutsScreen(saved: Saved, today: Long) {
+private fun WorkoutsScreen(saved: Saved, today: Long, customEx: com.nourgad.sahtein.domain.CustomExerciseStore) {
     val l = LocalLang.current
     var doneToday by remember { mutableStateOf(saved.workouts(today)) }
     val uri = LocalUriHandler.current
@@ -441,6 +459,7 @@ private fun WorkoutsScreen(saved: Saved, today: Long) {
         item { Segmented(listOf(Place.GYM to "🏋️ " + tr(S.gym), Place.HOME to "🏠 " + tr(S.home)), place, { place = it }) }
         if (doneToday > 0) item { Text(l.pick("✅ $doneToday exercises done today", "✅ خلصت $doneToday تمرين النهارده"), color = MaterialTheme.colorScheme.primary) }
         item { MuscleLoadCard(com.nourgad.sahtein.domain.Progression.muscleLoad(remember(doneToday) { saved.setsOn(today) })) }
+        item { MyExercisesCard(customEx, place) { id -> ExerciseDb.byId[id]?.let { e -> muscle = e.muscle; open = e } } }
         item { BodyMap(onMuscle = { muscle = it }) }
         muscle?.let { m ->
             item { SectionTitle(tr(m.label)) }
@@ -450,6 +469,7 @@ private fun WorkoutsScreen(saved: Saved, today: Long) {
                     Text("${e.sets} × ${e.reps} · ${l.t(e.equipment)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (open == e) {
                         Spacer(Modifier.height(8.dp))
+                        if (com.nourgad.sahtein.domain.CustomExerciseStore.isCustom(e.id)) ExercisePhoto(customEx, e.id)
                         ExerciseInfo(e)
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -477,8 +497,7 @@ private fun PlanScreen(p: Profile, plan: Plan, store: LocalStore, today: Long, s
                 StatRow(l.pick("Carbs", "كارب"), "${plan.carbsG} ${l.pick("g", "جم")}")
                 StatRow(l.pick("Fat", "دهون"), "${plan.fatG} ${l.pick("g", "جم")}")
                 StatRow(l.pick("Maintenance", "سعرات الثبات"), "${plan.tdee}")
-                if (!plan.maintenance && plan.paceKgWeek > 0) StatRow(l.pick("Pace", "المعدل"), "${fmt1(plan.paceKgWeek)} ${l.pick("kg/week", "كجم/أسبوع")}")
-                plan.goalDate?.let { StatRow(l.pick("Expected goal date", "تاريخ الوصول المتوقع"), "${it.dayOfMonth}/${it.monthNumber}/${it.year}") }
+                GoalEtaSection(plan, p.weightKg, p.goalKg)
             }
         }
         item { DietStyleCard(p.style, plan, plan.under18, onPick = onStyle) }
