@@ -246,7 +246,10 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
                 composable("admin/{code}") { e -> AdminUserScreen(vm, e.arguments?.getString("code") ?: "", padding) }
                 composable("mealplan") {
                     val ctx = androidx.compose.ui.platform.LocalContext.current
-                    MealPlanScreen(dayTargetNow(vm, profile), com.nourgad.sahtein.domain.DietStyle.from(profile.dietStyle), onShare = { text ->
+                    val planPrefs = remember { ctx.getSharedPreferences("sahtein_plan", android.content.Context.MODE_PRIVATE) }
+                    MealPlanScreen(dayTargetNow(vm, profile), com.nourgad.sahtein.domain.DietStyle.from(profile.dietStyle),
+                        initialBudget = planPrefs.getInt("budget", 0).takeIf { it > 0 },
+                        onBudget = { b -> planPrefs.edit().putInt("budget", b ?: 0).apply() }, onShare = { text ->
                         ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
                             .putExtra(android.content.Intent.EXTRA_TEXT, text), null))
                     }, contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp))

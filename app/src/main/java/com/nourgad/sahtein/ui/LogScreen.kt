@@ -109,7 +109,7 @@ fun LogScreen(vm: AppVM, profile: Profile, slotId: Long, day: Long, padding: Pad
             }
         }
         PrimaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
-            listOf(S.ai, S.search, S.voice, S.recent, S.custom, S.recipes).forEachIndexed { i, t ->
+            listOf(S.ai, S.search, S.voice, S.recent, S.custom, S.recipes, com.nourgad.sahtein.domain.Tx("Restaurants", "مطاعم")).forEachIndexed { i, t ->
                 Tab(selected = tab == i, onClick = { tab = i }, text = { Text(tr(t)) })
             }
         }
@@ -120,6 +120,7 @@ fun LogScreen(vm: AppVM, profile: Profile, slotId: Long, day: Long, padding: Pad
             3 -> RecentTab(vm, onReadd = { vm.readd(day, slotId, it) }, onCopyYesterday = { vm.copyYesterday(day, slotId) })
             4 -> CustomTab(onAdd = { n, k, p, c, f -> vm.addCustom(day, slotId, n, k, p, c, f) })
             5 -> RecipesLogTab(vm, onLog = { r, items, servings -> vm.logRecipe(day, slotId, r, items, servings) })
+            6 -> RestaurantsScreen(onPick = { adding = it })
         }
     }
 

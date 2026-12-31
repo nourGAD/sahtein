@@ -300,7 +300,8 @@ private fun TodayScreen(
 @Composable
 private fun FoodScreen(ai: AiApi, today: Long, store: LocalStore, plan: Plan, style: com.nourgad.sahtein.domain.DietStyle, onAdd: (List<LogEntry>) -> Unit) {
     val l = LocalLang.current
-    var page by remember { mutableStateOf(0) } // 0 food, 1 recipes, 2 meal plan
+    var page by remember { mutableStateOf(0) } // 0 food, 1 recipes, 2 meal plan, 3 restaurants
+    var picked by remember { mutableStateOf<Food?>(null) }
     var recipes by remember { mutableStateOf(com.nourgad.sahtein.domain.RecipeBook.decode(store.get("recipes_v1"))) }
     fun saveRecipes(list: List<com.nourgad.sahtein.domain.Recipe>) {
         recipes = list; store.put("recipes_v1", com.nourgad.sahtein.domain.RecipeBook.encode(list)); com.nourgad.sahtein.domain.RecipeBook.publish(list)
@@ -309,12 +310,13 @@ private fun FoodScreen(ai: AiApi, today: Long, store: LocalStore, plan: Plan, st
         Column {
             TextButton(onClick = { page = 0 }, modifier = Modifier.padding(start = 8.dp)) { Text(l.pick("‹ Back to food", "‹ ارجع للأكل")) }
             if (page == 1) RecipeBookScreen(recipes, onSave = { r -> saveRecipes(recipes.filter { it.id != r.id } + r) }, onDelete = { r -> saveRecipes(recipes - r) })
-            else MealPlanScreen(plan.targetKcal, style, onShare = { shareText(it) })
+            else if (page == 3) RestaurantsScreen(onPick = { picked = it; page = 0 })
+            else MealPlanScreen(plan.targetKcal, style, onShare = { shareText(it) },
+                initialBudget = store.get("plan_budget")?.toIntOrNull(), onBudget = { b -> if (b == null) store.remove("plan_budget") else store.put("plan_budget", "$b") })
         }
         return
     }
     var q by remember { mutableStateOf("") }
-    var picked by remember { mutableStateOf<Food?>(null) }
     val results = remember(q) { FoodDb.search(q, 60) }
     val scope = rememberCoroutineScope()
     var product by remember { mutableStateOf<Product?>(null) }
@@ -333,6 +335,7 @@ private fun FoodScreen(ai: AiApi, today: Long, store: LocalStore, plan: Plan, st
             OutlinedButton(onClick = { page = 1 }, Modifier.weight(1f)) { Text("🍲 " + l.pick("My recipes", "وصفاتي")) }
             OutlinedButton(onClick = { page = 2 }, Modifier.weight(1f)) { Text("📅 " + l.pick("Meal plan", "خطة الأسبوع")) }
         }
+        OutlinedButton(onClick = { page = 3 }, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) { Text("🍔 " + l.pick("Restaurants: McDonald's, KFC, koshary…", "المطاعم: ماكدونالدز، كنتاكي، كشري…")) }
         OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true,
             leadingIcon = { Icon(Icons.Default.Search, null) },
             placeholder = { Text(l.pick("Search ${FoodDb.all.size} foods… e.g. foul, koshary", "دوّر في ${FoodDb.all.size} أكلة… مثلاً فول، كشري")) })

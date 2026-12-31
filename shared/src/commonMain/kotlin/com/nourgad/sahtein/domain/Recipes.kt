@@ -62,8 +62,15 @@ data class MealPlanItem(val food: Food, val unit: String, val qty: Double) {
     val c get() = food.c * grams / 100
     val f get() = food.f * grams / 100
 }
-data class MealPlanMeal(val name: Tx, val items: List<MealPlanItem>) { val kcal get() = items.sumOf { it.kcal } }
-data class MealPlanDay(val meals: List<MealPlanMeal>) { val kcal get() = meals.sumOf { it.kcal } }
+data class MealPlanMeal(val name: Tx, val items: List<MealPlanItem>) {
+    val kcal get() = items.sumOf { it.kcal }
+    /** Approximate cost in EGP. */
+    val cost get() = items.sumOf { PriceDb.cost(it.food.id, it.grams) }
+}
+data class MealPlanDay(val meals: List<MealPlanMeal>) {
+    val kcal get() = meals.sumOf { it.kcal }
+    val cost get() = meals.sumOf { it.cost }
+}
 
 /**
  * Builds a simple 7-day Egyptian meal plan around the daily target: each meal comes from a set of
@@ -132,17 +139,65 @@ object MealPlanner {
         ),
     )
 
-    fun week(targetKcal: Int, style: DietStyle, seed: Int): List<MealPlanDay> {
-        val pool = if (style == DietStyle.KETO) keto else normal
+    /** Cheap, filling Egyptian staples for budget plans (still with protein at every main meal). */
+    private val budget = listOf(
+        listOf(
+            t("foul" to 200.0, "baladi" to 100.0, "salad" to 100.0),
+            t("tameya" to 90.0, "baladi" to 100.0, "tomato" to 100.0),
+            t("egg_boiled" to 100.0, "baladi" to 90.0, "cucumber" to 100.0),
+            t("areesh" to 100.0, "baladi" to 90.0, "tomato" to 100.0),
+            t("bessara" to 250.0, "baladi" to 90.0),
+            t("foul_plain" to 150.0, "egg_boiled" to 50.0, "baladi" to 90.0),
+            t("oats" to 50.0, "milk" to 200.0, "banana" to 120.0),
+        ),
+        listOf(
+            t("koshary" to 350.0, "salad" to 150.0),
+            t("chicken_quarter" to 150.0, "rice_egy" to 150.0, "salad" to 150.0),
+            t("fish_grilled" to 200.0, "rice_white" to 150.0, "salad" to 150.0),
+            t("lentil_soup" to 350.0, "egg_boiled" to 100.0, "baladi" to 90.0),
+            t("molokhia" to 250.0, "rice_egy" to 150.0, "chicken_quarter" to 100.0),
+            t("pasta_sauce" to 250.0, "egg_boiled" to 100.0, "salad" to 100.0),
+            t("fasolia" to 250.0, "rice_egy" to 150.0),
+        ),
+        listOf(t("banana" to 120.0), t("orange" to 200.0), t("guava" to 150.0), t("yoghurt" to 170.0), t("termes" to 100.0), t("dates" to 24.0, "milk" to 150.0), t("tomato" to 150.0, "areesh" to 50.0)),
+        listOf(
+            t("areesh" to 150.0, "cucumber" to 150.0, "baladi" to 60.0),
+            t("egg_boiled" to 100.0, "salad" to 150.0, "baladi" to 60.0),
+            t("lentil_soup" to 300.0, "baladi" to 60.0),
+            t("yoghurt" to 170.0, "banana" to 120.0),
+            t("foul_plain" to 150.0, "salad" to 150.0, "baladi" to 60.0),
+            t("potato_boiled" to 200.0, "egg_boiled" to 100.0, "salad" to 100.0),
+            t("tuna" to 80.0, "salad" to 150.0, "baladi" to 60.0),
+        ),
+    )
+
+    private fun meal(m: Int, template: List<Pair<String, Double>>, targetKcal: Int): MealPlanMeal {
+        val items = template.mapNotNull { (id, g) -> FoodDb.byId[id]?.let { MealPlanItem(it, "g", g) } }
+        val base = items.sumOf { it.kcal }.coerceAtLeast(1.0)
+        val scale = (targetKcal * shares[m] / base).coerceIn(0.5, 2.0)
+        return MealPlanMeal(mealNames[m], items.map { it.copy(qty = roundGrams(it.qty * scale)) })
+    }
+
+    /**
+     * budgetEgp = the most to spend on food per day (null = no limit). With a budget the cheap pool is used and,
+     * if a day still costs too much, its most expensive meals are swapped for the cheapest options.
+     */
+    fun week(targetKcal: Int, style: DietStyle, seed: Int, budgetEgp: Int? = null): List<MealPlanDay> {
+        val pool = when { style == DietStyle.KETO -> keto; budgetEgp != null -> budget; else -> normal }
         return (0 until 7).map { day ->
-            MealPlanDay(mealNames.indices.map { m ->
-                val options = pool[m]
-                val template = options[(day + seed * 3 + m) % options.size]
-                val items = template.mapNotNull { (id, g) -> FoodDb.byId[id]?.let { MealPlanItem(it, "g", g) } }
-                val base = items.sumOf { it.kcal }.coerceAtLeast(1.0)
-                val scale = (targetKcal * shares[m] / base).coerceIn(0.5, 2.0)
-                MealPlanMeal(mealNames[m], items.map { it.copy(qty = roundGrams(it.qty * scale)) })
-            })
+            val chosen = mealNames.indices.map { m -> pool[m][(day + seed * 3 + m) % pool[m].size] }.toMutableList()
+            var meals = chosen.mapIndexed { m, t -> meal(m, t, targetKcal) }
+            if (budgetEgp != null) {
+                repeat(8) {
+                    if (MealPlanDay(meals).cost <= budgetEgp) return@repeat
+                    // Swap the priciest meal for the cheapest option of that meal (after scaling).
+                    val m = meals.indices.maxBy { meals[it].cost }
+                    val cheapest = pool[m].minBy { meal(m, it, targetKcal).cost }
+                    if (cheapest == chosen[m]) return@repeat
+                    chosen[m] = cheapest; meals = chosen.mapIndexed { i, t -> meal(i, t, targetKcal) }
+                }
+            }
+            MealPlanDay(meals)
         }
     }
 
