@@ -15,7 +15,7 @@ data class Season(
 data class SocialLinks(val links: Map<String, String>) {
     companion object {
         val keys = listOf("instagram", "facebook", "tiktok", "youtube", "x", "telegram", "whatsapp", "website", "email")
-        val defaults = SocialLinks(mapOf("whatsapp" to "https://wa.me/201040056434", "email" to "nour0gad@gmail.com"))
+        val defaults = SocialLinks(mapOf("youtube" to "https://www.youtube.com/@PocketAppsHub", "whatsapp" to "https://wa.me/201040056434", "email" to "nour0gad@gmail.com"))
         fun label(k: String) = when (k) {
             "instagram" -> "📸 Instagram"; "facebook" -> "👍 Facebook"; "tiktok" -> "🎵 TikTok"; "youtube" -> "▶️ YouTube"; "x" -> "✖️ X"
             "telegram" -> "✈️ Telegram"; "whatsapp" -> "💬 WhatsApp"; "website" -> "🌐 Website"; "email" -> "✉️ Email"; else -> k
