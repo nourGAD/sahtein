@@ -331,11 +331,12 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     val social = com.nourgad.sahtein.data.SocialClient(app)
     /** Same install id as SocialClient (prefs "sahtein"/install_id). */
     val coachApi = com.nourgad.sahtein.shared.CoachApi {
-        val prefs = app.getSharedPreferences("sahtein", android.content.Context.MODE_PRIVATE)
+        val prefs = getApplication<Application>().getSharedPreferences("sahtein", android.content.Context.MODE_PRIVATE)
         prefs.getString("install_id", null) ?: java.util.UUID.randomUUID().toString().also { prefs.edit().putString("install_id", it).apply() }
     }
     fun setCoachLinked(on: Boolean) {
-        val was = Prefs.coachLinked(app); Prefs.setCoachLinked(app, on)
+        val ctx = getApplication<Application>()
+        val was = Prefs.coachLinked(ctx); Prefs.setCoachLinked(ctx, on)
         if (on && !was) viewModelScope.launch { runCatching { syncNow() } }
     }
     val shareAdmin = mutableStateOf(Prefs.shareAdmin(app))
@@ -379,7 +380,7 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     /** Sends the last 7 days. Food and weight only when the user turned sharing on. */
     suspend fun syncNow() {
         val p = profile.value.profile ?: return
-        val coached = Prefs.coachLinked(app)
+        val coached = Prefs.coachLinked(getApplication<Application>())
         val sharing = shareAdmin.value || shareMeals.value || coached
         if (!sharing && groupCodes.value.isEmpty() && me.value?.admin != true) return
         val plan = p.plan()
