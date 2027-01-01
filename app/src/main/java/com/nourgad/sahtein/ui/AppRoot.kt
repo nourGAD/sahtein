@@ -280,7 +280,7 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
                         com.nourgad.sahtein.data.Prefs.nickname(androidx.compose.ui.platform.LocalContext.current), vm.communityRulesAccepted,
                         onAcceptRules = { vm.communityRulesAccepted = true },
                         suggestedEmail = com.nourgad.sahtein.data.AccountClient(androidx.compose.ui.platform.LocalContext.current).cached()?.email.orEmpty(),
-                        myPhoto = remember { vm.avatarPhoto()?.let { com.nourgad.sahtein.shared.decodeBase64Image(it) } },
+                        myPhoto = androidx.compose.runtime.remember { vm.avatarPhoto()?.let { com.nourgad.sahtein.shared.decodeBase64Image(it) } },
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp))
                 }
                 composable("communityadmin") {
