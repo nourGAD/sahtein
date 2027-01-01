@@ -108,6 +108,13 @@ fun SahteinApp(initialTab: Tab = Tab.TODAY) {
     val friendsApi = remember { FriendsApi(ai) }
     remember { com.nourgad.sahtein.domain.RecipeBook.publish(com.nourgad.sahtein.domain.RecipeBook.decode(store.get("recipes_v1"))); 0 }
     LaunchedEffect(Unit) { ai.ping(appVersion(), arabic); runCatching { AccountApi(store, ai).autoBackupIfDue() } }
+    LaunchedEffect(Unit) {
+        val now = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
+        if ((store.get("attest_until")?.toLongOrNull() ?: 0L) < now + 86_400_000L) {
+            val t = kotlinx.coroutines.suspendCancellableCoroutine<String?> { c -> deviceCheckToken { c.resumeWith(Result.success(it)) } }
+            if (t != null) ai.attest(t)?.let { store.put("attest_until", "$it") }
+        }
+    }
     val saved = remember { Saved(store) }
     val social = remember { SocialApi(ai) }
     val coachApi = remember { CoachApi { ai.installId } }

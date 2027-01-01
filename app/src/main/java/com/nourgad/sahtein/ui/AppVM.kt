@@ -364,6 +364,7 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         if (pinged) return
         pinged = true
         viewModelScope.launch { social.ping(com.nourgad.sahtein.BuildConfig.VERSION_NAME, arabic) }
+        viewModelScope.launch { runCatching { com.nourgad.sahtein.data.Attest.refreshIfNeeded(getApplication()) } }
     }
 
     fun refreshMe() = viewModelScope.launch {

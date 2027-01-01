@@ -278,3 +278,12 @@ actual fun decodeBase64Image(base64: String): androidx.compose.ui.graphics.Image
     val bytes = kotlin.io.encoding.Base64.Default.decode(base64)
     org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap()
 }.getOrNull()
+
+actual fun deviceCheckToken(onToken: (String?) -> Unit) {
+    val d = platform.DeviceCheck.DCDevice.currentDevice
+    if (!d.supported) { onToken(null); return }
+    d.generateTokenWithCompletionHandler { data, _ ->
+        val b64 = data?.base64EncodedStringWithOptions(0u)
+        platform.darwin.dispatch_async(platform.darwin.dispatch_get_main_queue()) { onToken(b64) }
+    }
+}

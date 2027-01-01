@@ -13,7 +13,20 @@ data class Account(val name: String, val email: String, val provider: String, va
 /** Optional sign-in and the account's cloud backup. The token is kept on the phone only. */
 class AccountClient(private val context: Context) {
     private val base = BuildConfig.AI_BASE_URL
-    private val sp get() = context.getSharedPreferences("sahtein", Context.MODE_PRIVATE)
+    /** Account token lives in its own file, excluded from Android backup and device transfer (see backup rules). */
+    private val sp: android.content.SharedPreferences get() {
+        val secure = context.getSharedPreferences("sahtein_secure", Context.MODE_PRIVATE)
+        val old = context.getSharedPreferences("sahtein", Context.MODE_PRIVATE)
+        if (old.contains("acct_token")) { // one-time move from the old file
+            secure.edit().apply {
+                putString("acct_token", old.getString("acct_token", null)); putString("acct_name", old.getString("acct_name", ""))
+                putString("acct_email", old.getString("acct_email", "")); putString("acct_provider", old.getString("acct_provider", ""))
+                putLong("acct_backup_at", old.getLong("acct_backup_at", 0))
+            }.commit()
+            old.edit().remove("acct_token").remove("acct_name").remove("acct_email").remove("acct_provider").remove("acct_backup_at").apply()
+        }
+        return secure
+    }
     val googleConfigured: Boolean get() = BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank() && base.startsWith("https://")
 
     val signedIn: Boolean get() = !sp.getString("acct_token", null).isNullOrBlank()

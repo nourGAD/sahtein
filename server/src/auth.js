@@ -48,8 +48,11 @@ function readToken(token, secret) {
   if (!data || !mac) return null;
   const want = crypto.createHmac('sha256', secret).update('acct:' + data).digest('base64url');
   if (want.length !== mac.length || !crypto.timingSafeEqual(Buffer.from(want), Buffer.from(mac))) return null;
-  try { return JSON.parse(Buffer.from(data, 'base64url').toString('utf8')); } catch { return null; }
+  let p; try { p = JSON.parse(Buffer.from(data, 'base64url').toString('utf8')); } catch { return null; }
+  if (p?.exp && p.exp < Date.now()) return null; // expired session: sign in again
+  return p;
 }
+const TOKEN_TTL_MS = 180 * 86400e3;
 
 export const accountId = (provider, sub) => crypto.createHash('sha256').update(`${provider}:${sub}`).digest('hex').slice(0, 24);
 
@@ -85,6 +88,8 @@ export async function handleAuth(req, res, url, installId, accounts, deps) {
   const { readJson, send, cfg, isAdmin, fetchImpl = fetch } = deps;
   const path = url.pathname;
   if (!path.startsWith('/v1/auth/') && !path.startsWith('/v1/account') && path !== '/v1/admin/accounts') return false;
+  // Accounts need a real SESSION_SECRET (same on every instance); without it sign-in stays off instead of being forgeable.
+  if (!cfg.sessionSecret || cfg.sessionSecret === 'dev-only-secret' && cfg.production) { send(res, 503, { error: 'accounts_not_configured' }); return true; }
   const body = req.method === 'POST' ? await readJson(req, 1024 * 1024) : {};
 
   const m = path.match(/^\/v1\/auth\/(apple|google)$/);
@@ -106,7 +111,7 @@ export async function handleAuth(req, res, url, installId, accounts, deps) {
     });
     const backups = {};
     for (const p of ['android', 'ios']) { const b = await accounts.getBackup(id, p); if (b) backups[p] = b.at; }
-    send(res, 200, { token: signToken({ a: id }, cfg.sessionSecret), account: view(a), backups });
+    send(res, 200, { token: signToken({ a: id, exp: Date.now() + TOKEN_TTL_MS }, cfg.sessionSecret), account: view(a), backups });
     return true;
   }
 

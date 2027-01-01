@@ -3,6 +3,7 @@ import http from 'node:http';
 import { PRODUCT, verifySubscription } from './billing.js';
 import { COACH_IDS, COACH_SCHEMA, COACH_PROMPT, coachSelection } from './coach.js';
 import crypto from 'node:crypto';
+import { verifyPlayIntegrity, verifyDeviceCheck, deviceCheckConfig, ATTEST_TTL_MS } from './attest.js';
 import { dayKey, nextReset, MemoryStore, FirestoreStore } from './quota.js';
 import { callGemini, postProcess, buildUserText, QuotaExhaustedError, GeminiTimeoutError } from './gemini.js';
 import { handleGroups, MemoryGroups, FirestoreGroups, memberKey } from './groups.js';
@@ -23,12 +24,18 @@ export const config = {
   trustAfterMs: Number(process.env.TRUST_AFTER_HOURS || 24) * 3600e3,
   signingKey: process.env.APP_SIGNING_KEY || '',
   requireSignature: process.env.REQUIRE_APP_SIGNATURE === 'true',
+  // off: attestation is recorded but not used. pool: installs not attested in the last days share the small
+  // new-install pool. require: AI needs a recent attestation (only once old app versions are gone).
+  attestMode: ['off', 'pool', 'require'].includes(process.env.ATTEST_MODE) ? process.env.ATTEST_MODE : 'off',
   userLimit: Number(process.env.PER_USER_LIMIT || 8),
   adminCode: process.env.ADMIN_CODE || '',
   billingEnabled: process.env.PLAY_BILLING_ENABLED === 'true',
   maxRefines: Number(process.env.MAX_REFINES || 2),
   tz: process.env.TZ_NAME || 'Africa/Cairo',
   sessionSecret: process.env.SESSION_SECRET || 'dev-only-secret',
+  // On Cloud Run (K_SERVICE is set) the dev secret is refused for accounts; AI refine sessions use a random one instead.
+  production: !!process.env.K_SERVICE,
+  refineSecret: process.env.SESSION_SECRET || (process.env.K_SERVICE ? crypto.randomBytes(32).toString('hex') : 'dev-only-secret'),
   store: process.env.STORE || 'firestore',
   maxBodyBytes: 4 * 1024 * 1024,
   ipPerMinute: Number(process.env.IP_PER_MINUTE || 20),
@@ -124,7 +131,8 @@ export function createHandler(cfg, store, gemini = callGemini, groups = new Memo
   async function reserveNewPool(day, installId) {
     if (!store.reserveNew || !(cfg.newInstallLimit >= 0)) return { ok: true, fresh: false };
     const u = await users.get(memberKey(installId)).catch(() => null);
-    const fresh = !u?.firstSeen || Date.now() - u.firstSeen < cfg.trustAfterMs;
+    const attested = (u?.attestedUntil || 0) > Date.now();
+    const fresh = cfg.attestMode === 'pool' ? !attested : (!attested && (!u?.firstSeen || Date.now() - u.firstSeen < cfg.trustAfterMs));
     if (!fresh) return { ok: true, fresh: false };
     return { ok: await store.reserveNew(day, cfg.newInstallLimit), fresh: true };
   }
@@ -142,6 +150,19 @@ export function createHandler(cfg, store, gemini = callGemini, groups = new Memo
       if (await handleAuth(req, res, url, installId, accounts, {
         readJson, send, cfg, isAdmin: async () => !!(await users.get(memberKey(installId)))?.admin,
       })) return;
+      if (req.method === 'POST' && url.pathname === '/v1/attest') {
+        const b = await readJson(req, 16 * 1024);
+        const token = String(b.token || '');
+        if (token.length < 20 || token.length > 8000) return send(res, 400, { error: 'bad_token' });
+        let why;
+        try {
+          why = b.platform === 'ios' ? await verifyDeviceCheck(token, deviceCheckConfig()) : await verifyPlayIntegrity(token, installId);
+        } catch (e) { why = 'error'; console.error('attest_error', e.message); }
+        if (why) return send(res, 403, { error: 'not_attested', why });
+        const until = Date.now() + ATTEST_TTL_MS;
+        await users.put(memberKey(installId), { attestedUntil: until, attestedPlatform: b.platform === 'ios' ? 'ios' : 'android' });
+        return send(res, 200, { ok: true, until });
+      }
       if (await handleGroups(req, res, url, installId, groups, readJson, send, users)) return;
       if (await handleUsers(req, res, url, memberKey(installId), users, { readJson, send, cfg, aiUsedToday: () => store.dayCount(day) })) return;
       const userLimit = cfg.userLimit + await aiBonus(users, memberKey(installId));
@@ -195,6 +216,10 @@ export function createHandler(cfg, store, gemini = callGemini, groups = new Memo
         const sig = String(req.headers['x-sahtein-sig'] || '');
         if (sig !== appSignature(installId, cfg.signingKey)) return send(res, 403, { error: 'update_app' });
       }
+      if (cfg.attestMode === 'require' && !isRefine) {
+        const u = await users.get(memberKey(installId)).catch(() => null);
+        if (!((u?.attestedUntil || 0) > Date.now())) return send(res, 403, { error: 'attest_required' });
+      }
       if (!ipDailyAllowed(ip, day, cfg.ipDailyLimit)) return send(res, 429, restPayload(cfg, 'network', 0));
 
       const body = await readJson(req, cfg.maxBodyBytes);
@@ -206,7 +231,7 @@ export function createHandler(cfg, store, gemini = callGemini, groups = new Memo
 
       let sessionId = null;
       if (isRefine) {
-        const tok = verify(body.session, cfg.sessionSecret);
+        const tok = verify(body.session, cfg.refineSecret || cfg.sessionSecret);
         if (!tok || tok.u !== installId || tok.d !== day || !UUID.test(tok.n || '')) return send(res, 400, { error: 'bad_session' });
         sessionId = tok.n;
       }
@@ -257,7 +282,7 @@ export function createHandler(cfg, store, gemini = callGemini, groups = new Memo
         return send(res, 502, { error: 'ai_failed' });
       }
 
-      const session = isRefine ? body.session : sign({ u: installId, d: day, n: crypto.randomUUID() }, cfg.sessionSecret);
+      const session = isRefine ? body.session : sign({ u: installId, d: day, n: crypto.randomUUID() }, cfg.refineSecret || cfg.sessionSecret);
       return send(res, 200, { ...out, session, quota: { used: r.userUsed, limit: userLimit, resets_at: nextReset(cfg.tz) } });
     } catch (e) {
       if (e.status) return send(res, e.status, { error: e.message });

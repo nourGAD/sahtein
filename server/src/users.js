@@ -264,9 +264,20 @@ export async function handleUsers(req, res, url, key, users, deps) {
 
   // ---------- becoming an admin ----------
   if (path === '/v1/admin/claim' && req.method === 'POST') {
+    // Guessing protection: 5 wrong codes per install per day and 30 for the whole app per day, then claims pause.
+    const day = new Date().toISOString().slice(0, 10);
+    const conf = await users.getConfig();
+    const gFails = conf.claimFailDay === day ? conf.claimFails || 0 : 0;
+    const meU = (await users.get(key)) || {};
+    const uFails = meU.claimFailDay === day ? meU.claimFails || 0 : 0;
+    if (gFails >= 30 || uFails >= 5) { send(res, 429, { error: 'try_tomorrow' }); return true; }
     const ok = cfg.adminCode && cfg.adminCode.length >= 8 &&
       crypto.timingSafeEqual(Buffer.from(String(body.code || '').padEnd(64).slice(0, 64)), Buffer.from(cfg.adminCode.padEnd(64).slice(0, 64)));
-    if (!ok) { send(res, 403, { error: 'wrong_code' }); return true; }
+    if (!ok) {
+      await users.put(key, { claimFailDay: day, claimFails: uFails + 1 });
+      await users.setConfig({ claimFailDay: day, claimFails: gFails + 1 });
+      send(res, 403, { error: 'wrong_code' }); return true;
+    }
     await users.put(key, { admin: true, lastSeen: Date.now() });
     send(res, 200, { ok: true });
     return true;

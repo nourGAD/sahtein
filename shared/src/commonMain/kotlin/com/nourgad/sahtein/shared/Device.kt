@@ -65,3 +65,12 @@ expect fun sharePdf(fileName: String, html: String)
 
 /** Decodes a base64 JPEG/PNG (as the photo picker returns) into an image, or null. */
 expect fun decodeBase64Image(base64: String): androidx.compose.ui.graphics.ImageBitmap?
+
+/** Small secrets (the sign-in token): the iOS Keychain on iPhone. */
+expect object SecureStore {
+    fun get(key: String): String?
+    fun put(key: String, value: String?)
+}
+
+/** Apple DeviceCheck token (base64), or null when unsupported. */
+expect fun deviceCheckToken(onToken: (String?) -> Unit)

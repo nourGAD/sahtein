@@ -111,6 +111,7 @@ dependencies {
     // The code scanner pulls an old Fragment library; activity-result APIs need Fragment 1.3+.
     implementation("androidx.fragment:fragment-ktx:1.8.8")
     implementation("com.google.android.play:review-ktx:2.0.2")
+    implementation("com.google.android.play:integrity:1.4.0")
     implementation("androidx.documentfile:documentfile:1.1.0")
     implementation("androidx.health.connect:connect-client:1.1.0")
     implementation("com.android.billingclient:billing-ktx:8.0.0")

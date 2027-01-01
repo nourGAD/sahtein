@@ -67,6 +67,15 @@ class AiApi(private val store: LocalStore) {
         }
     }
 
+    /** Sends an Apple DeviceCheck token so the server trusts this install for a few days (silent on failure). */
+    suspend fun attest(token: String): Long? = runCatching {
+        val r = client.post("$base/v1/attest") {
+            header("x-install-id", installId); header("x-sahtein-sig", AppSig.sign(installId)); contentType(ContentType.Application.Json)
+            setBody(buildJsonObject { put("platform", "ios"); put("token", token) }.toString())
+        }
+        if (r.status.value == 200) Json.parseToJsonElement(r.bodyAsText()).jsonObject["until"]?.jsonPrimitive?.longOrNull else null
+    }.getOrNull()
+
     suspend fun quota(): AiQuota? = runCatching {
         val r = client.get("$base/v1/quota") { header("x-install-id", installId) }
         if (r.status.value != 200) null

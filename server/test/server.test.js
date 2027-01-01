@@ -491,3 +491,24 @@ test('friends can send preset cheers to each other inside a group', async () => 
   const msgs = (await users.get(memberKey(B))).messages;
   assert.equal(msgs.length, 1); assert.match(msgs[0].text, /Ali/);
 });
+
+test('play integrity verdict checks package, install-bound hash, app and device', async () => {
+  const { checkIntegrityVerdict, integrityRequestHash } = await import('../src/attest.js');
+  const id = '123e4567-e89b-12d3-a456-426614174000';
+  const now = new Date('2027-01-02T10:00:00Z');
+  const good = { requestDetails: { requestPackageName: 'com.nourgad.sahtein', requestHash: integrityRequestHash(id, '2027-01-02') },
+    appIntegrity: { appRecognitionVerdict: 'PLAY_RECOGNIZED' }, deviceIntegrity: { deviceRecognitionVerdict: ['MEETS_DEVICE_INTEGRITY'] } };
+  assert.equal(checkIntegrityVerdict(good, id, now), null);
+  assert.equal(checkIntegrityVerdict(good, '223e4567-e89b-12d3-a456-426614174000', now), 'hash');
+  assert.equal(checkIntegrityVerdict({ ...good, appIntegrity: { appRecognitionVerdict: 'UNRECOGNIZED_VERSION' } }, id, now), 'app');
+  assert.equal(checkIntegrityVerdict({ ...good, deviceIntegrity: { deviceRecognitionVerdict: [] } }, id, now), 'device');
+});
+
+test('admin code guessing is limited per install per day', async () => {
+  const { handleUsers, MemoryUsers } = await import('../src/users.js');
+  const users = new MemoryUsers(); const out = [];
+  const deps = { readJson: async (r) => r.body, send: (res, c, b) => out.push([c, b]), cfg: { userLimit: 8, globalLimit: 900, adminCode: 'correct-horse-9' }, aiUsedToday: async () => 0 };
+  const claim = async (code) => { await handleUsers({ method: 'POST', body: { code } }, {}, new URL('http://x/v1/admin/claim'), 'k1', users, deps); return out.at(-1)[0]; };
+  for (let i = 0; i < 5; i++) assert.equal(await claim('wrong' + i), 403);
+  assert.equal(await claim('correct-horse-9'), 429);
+});

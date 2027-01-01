@@ -34,7 +34,12 @@ internal class AccountApi(private val store: LocalStore, private val ai: AiApi) 
     private val base = "https://sahtein-ai-599950855353.europe-west1.run.app"
     private val client = HttpClient { install(HttpTimeout) { requestTimeoutMillis = 30_000 }; expectSuccess = false }
 
-    val signedIn get() = !store.get("acct_token").isNullOrBlank()
+    /** The token is in the Keychain; older versions kept it in the store, so move it once. */
+    private val savedToken: String? get() {
+        store.get("acct_token")?.let { old -> SecureStore.put("acct_token", old); store.remove("acct_token") }
+        return SecureStore.get("acct_token")
+    }
+    val signedIn get() = !savedToken.isNullOrBlank()
     val name get() = store.get("acct_name").orEmpty()
     val email get() = store.get("acct_email").orEmpty()
     val backupAt get() = store.get("acct_backup_at")?.toLongOrNull()
@@ -47,7 +52,7 @@ internal class AccountApi(private val store: LocalStore, private val ai: AiApi) 
         if (r.status.value != 200) false else {
             val j = Json.parseToJsonElement(r.bodyAsText()).jsonObject
             val a = j["account"]!!.jsonObject
-            store.put("acct_token", j["token"]!!.jsonPrimitive.content)
+            SecureStore.put("acct_token", j["token"]!!.jsonPrimitive.content)
             store.put("acct_name", a["name"]?.jsonPrimitive?.contentOrNull.orEmpty())
             store.put("acct_email", a["email"]?.jsonPrimitive?.contentOrNull.orEmpty())
             (j["backups"] as? JsonObject)?.get("ios")?.jsonPrimitive?.longOrNull?.let { store.put("acct_backup_at", "$it") } ?: store.remove("acct_backup_at")
@@ -55,10 +60,10 @@ internal class AccountApi(private val store: LocalStore, private val ai: AiApi) 
         }
     } catch (_: Exception) { false }
 
-    fun signOut() { listOf("acct_token", "acct_name", "acct_email", "acct_backup_at").forEach(store::remove) }
+    fun signOut() { SecureStore.put("acct_token", null); listOf("acct_token", "acct_name", "acct_email", "acct_backup_at").forEach(store::remove) }
 
     private suspend fun authed(method: String, path: String, body: String? = null): String? = try {
-        val token = store.get("acct_token") ?: return null
+        val token = savedToken ?: return null
         val r = if (method == "GET") client.get(base + path) { header("x-install-id", ai.installId); header("authorization", "Bearer $token") }
         else client.post(base + path) {
             header("x-install-id", ai.installId); header("authorization", "Bearer $token")

@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android Auto Backup (Android 11 and older): meals, settings and the install id, so a reinstall restores everything. -->
+<!-- Android Auto Backup (Android 11 and older): meals and settings, so a reinstall restores everything. -->
 <full-backup-content>
     <include domain="database" path="." />
     <include domain="sharedpref" path="." />
+    <!-- Never back up the account token (it gives access to the cloud backup). -->
+    <exclude domain="sharedpref" path="sahtein_secure.xml" />
     <!-- Progress photos are not included: they can be large and Android skips the whole backup above 25 MB. -->
 </full-backup-content>
