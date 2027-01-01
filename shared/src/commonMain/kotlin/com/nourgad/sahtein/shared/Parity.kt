@@ -165,6 +165,7 @@ internal fun MoreToolsCard(api: SocialApi, onOpen: (String) -> Unit) {
         add("progress" to "📈 " + l.pick("Progress charts", "رسوم التقدم"))
         add("measure" to "📏 " + l.pick("Measurements", "المقاسات"))
         add("supps" to "💊 " + l.pick("Supplements", "المكملات"))
+        add("community" to "👥 " + l.pick("Community", "المجتمع"))
         add("guide" to "📖 " + l.pick("Guide & new", "الدليل والجديد"))
         add("coachdash" to "🧑‍🏫 " + l.pick("Coach dashboard", "لوحة الكوتش"))
         add("admin" to "🛠️ " + l.pick("Admin", "الأدمن"))
@@ -398,7 +399,7 @@ internal fun SupplementsScreenIos(store: LocalStore, today: Long) {
 // ---------------- admin ----------------
 
 @Composable
-internal fun AdminScreenIos(api: SocialApi, onRemoteConfig: () -> Unit = {}) {
+internal fun AdminScreenIos(api: SocialApi, onCommunity: () -> Unit = {}, onRemoteConfig: () -> Unit = {}) {
     val l = LocalLang.current
     val scope = rememberCoroutineScope()
     var stats by remember { mutableStateOf<JsonObject?>(null) }
@@ -414,6 +415,7 @@ internal fun AdminScreenIos(api: SocialApi, onRemoteConfig: () -> Unit = {}) {
     fun JsonObject.n(k: String) = (this[k] as? JsonPrimitive)?.intOrNull ?: 0
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { BentoHeader(l.pick("Admin", "لوحة الأدمن"), l.pick("Users, AI limits and messages", "المستخدمين وحدود الذكاء والرسايل")) }
+        item { OutlinedButton(onClick = onCommunity, modifier = Modifier.fillMaxWidth()) { Text("👥 " + l.pick("Community review (reports)", "مراجعة المجتمع (البلاغات)")) } }
         item { Button(onClick = onRemoteConfig, modifier = Modifier.fillMaxWidth()) { Text("🎉 " + l.pick("Seasons, banners & social links", "المناسبات والبانرات ولينكات السوشيال")) } }
         item {
             AppCard {

@@ -512,3 +512,58 @@ test('admin code guessing is limited per install per day', async () => {
   for (let i = 0; i < 5; i++) assert.equal(await claim('wrong' + i), 403);
   assert.equal(await claim('correct-horse-9'), 429);
 });
+
+test('community: rules, filter, posts, likes, comments, reports hide, block, admin', async () => {
+  const { handleCommunity, MemoryCommunity, textProblem } = await import('../src/community.js');
+  const { MemoryUsers, userCode } = await import('../src/users.js');
+  const { memberKey } = await import('../src/groups.js');
+  const community = new MemoryCommunity(); const users = new MemoryUsers(); const out = [];
+  let safe = true;
+  const deps = { readJson: async (r) => r.body, send: (res, c, b) => out.push([c, b]), moderateImage: async () => safe };
+  const call = async (id, method, path, body = {}) => { await handleCommunity({ method, body }, {}, new URL('http://x' + path), id, community, users, deps); return out.at(-1); };
+  const ids = ['123e4567-e89b-12d3-a456-42661417400', '223e4567-e89b-12d3-a456-42661417400'].flatMap((p) => [p + '0', p + '1', p + '2']);
+  const [A, B, C, D, E] = ids;
+  for (const [i, id] of [A, B, C, D, E].entries()) await users.put(memberKey(id), { name: 'U' + i });
+  await users.put(memberKey(E), { name: 'Admin', admin: true });
+
+  assert.equal(textProblem('كلم 01012345678'), 'phone');
+  assert.equal(textProblem('visit https://x.com'), 'links');
+  assert.equal(textProblem('يا متناك'), 'language');
+  assert.equal(textProblem('الفول بالطحينة حلو'), null);
+
+  assert.equal((await call(A, 'POST', '/v1/community/posts', { text: 'hi there' }))[1].error, 'need_rules');
+  assert.equal((await call(A, 'POST', '/v1/community/posts', { text: 'كلمني 01012345678', acceptedRules: true }))[1].why, 'phone');
+  const p = await call(A, 'POST', '/v1/community/posts', { room: 'keto', text: 'Keto day 3, feeling great', acceptedRules: true, avatar: { gender: 'f', stage: 4 } });
+  assert.equal(p[0], 200);
+  const feed = (await call(B, 'GET', '/v1/community/posts?room=keto'))[1];
+  assert.equal(feed.posts.length, 1); assert.equal(feed.posts[0].author.gender, 'f');
+  const id = feed.posts[0].id;
+  assert.equal((await call(B, 'POST', `/v1/community/posts/${id}/like`))[1].likes, 1);
+  assert.equal((await call(B, 'POST', `/v1/community/posts/${id}/comment`, { text: 'Keep going!' }))[0], 200);
+  assert.equal((await call(C, 'GET', `/v1/community/posts/${id}`))[1].comments.length, 1);
+  // block hides the author's posts for me only
+  await call(C, 'POST', '/v1/community/block', { code: userCode(memberKey(A)) });
+  assert.equal((await call(C, 'GET', '/v1/community/posts'))[1].posts.length, 0);
+  assert.equal((await call(D, 'GET', '/v1/community/posts'))[1].posts.length, 1);
+  // 3 reports hide it for everyone but the author
+  for (const r of [B, C, D]) await call(r, 'POST', `/v1/community/posts/${id}/report`, { reason: 'spam' });
+  assert.equal((await call(D, 'GET', '/v1/community/posts'))[1].posts.length, 0);
+  assert.equal((await call(A, 'GET', '/v1/community/posts'))[1].posts.length, 1);
+  // admin sees it in the queue and restores it
+  assert.equal((await call(B, 'GET', '/v1/admin/community/queue'))[0], 403);
+  const q = (await call(E, 'GET', '/v1/admin/community/queue'))[1].posts;
+  assert.equal(q[0].reports, 3);
+  await call(E, 'POST', `/v1/admin/community/posts/${id}`, { action: 'restore' });
+  assert.equal((await call(D, 'GET', '/v1/community/posts'))[1].posts.length, 1);
+  // photos: unsafe rejected; unknown waits for the admin
+  const img = 'A'.repeat(2000);
+  safe = false;
+  assert.equal((await call(B, 'POST', '/v1/community/posts', { kind: 'photo', image: img, acceptedRules: true }))[1].why, 'image');
+  safe = null;
+  const ph = await call(D, 'POST', '/v1/community/posts', { kind: 'photo', image: img, acceptedRules: true });
+  assert.equal(ph[1].pending, true);
+  // banned users can't post
+  await call(E, 'POST', `/v1/admin/community/posts/${ph[1].id}`, { action: 'delete', ban: true, banDays: 7 });
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal((await call(D, 'POST', '/v1/community/posts', { kind: 'preset', preset: 'water', acceptedRules: true }))[1].error, 'banned');
+});

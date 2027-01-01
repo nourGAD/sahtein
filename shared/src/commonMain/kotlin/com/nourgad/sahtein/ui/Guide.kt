@@ -13,7 +13,7 @@ import androidx.compose.ui.unit.dp
 import com.nourgad.sahtein.domain.Tx
 
 /** Bump when the "What's new" list changes, so the home card shows once more. */
-const val GUIDE_VERSION = "1.9"
+const val GUIDE_VERSION = "2.0"
 
 private class Feature(val id: String, val emoji: String, val title: Tx, val how: Tx)
 private class Section(val title: Tx, val items: List<Feature>)
@@ -22,6 +22,12 @@ private var nextAuto = 0
 private fun f(emoji: String, en: String, ar: String, howEn: String, howAr: String, id: String = "f${nextAuto++}") = Feature(id, emoji, Tx(en, ar), Tx(howEn, howAr))
 
 private val whatsNew = listOf(
+    f("👥", "Sahtein community", "مجتمع صحتين",
+        "Rooms for weight loss, keto, muscle, recipes and more: post tips, photos and progress, like and comment.",
+        "غرف لخسارة الوزن والكيتو والعضل والوصفات وغيرها: انشر نصايح وصور وتقدّمك، واعمل لايك وكومنت.", id = "community"),
+    f("🦸", "Your character", "شخصيتك",
+        "A boy or girl character that gets stronger the more you stick to your plan. It's on the home screen and on your posts.",
+        "شخصية ولد أو بنت بتقوى كل ما تلتزم بخطتك. موجودة في الرئيسية وعلى بوستاتك.", id = "community"),
     f("📸", "Your own exercises with photos", "تمارينك بصورة الجهاز",
         "Add any exercise or machine, take a photo of it, and log its sets and reps.",
         "ضيف أي تمرين أو جهاز، صوّره، وسجّل جولاته وعدّاته.", id = "workouts"),
@@ -91,6 +97,7 @@ private val sections = listOf(
     Section(Tx("Together", "مع الناس"), listOf(
         f("🏁", "Friends' challenges", "تحدي الأصحاب", "Make a group with a code and compete on streaks.", "اعمل جروب بكود واتنافسوا على الالتزام.", id = "friends"),
         f("🧑‍🏫", "Your coach", "الكوتش بتاعك", "Link with a code; receive messages from your coach.", "اربطه بكود، وهتوصلك رسايله.", id = "mycoach"),
+        f("👥", "Community", "المجتمع", "Share tips and progress, ask questions and cheer others on. Report or block anything wrong.", "شارك نصايح وتقدّمك، اسأل وشجّع غيرك. بلّغ أو احظر أي حاجة غلط.", id = "community"),
         f("🧑‍🏫", "Coach dashboard (for trainers)", "لوحة الكوتش (للمدربين)", "Trainers and nutritionists follow all their clients in one place. Subscribe from the dashboard.", "المدربين وأخصائيين التغذية بيتابعوا كل عملائهم في مكان واحد. الاشتراك من اللوحة نفسها.", id = "coachdash"),
         f("🤖", "AI wellness coach", "المدرب الذكي", "Ask a question and get a reviewed tip.", "اسأل سؤال وخد نصيحة متراجعة.", id = "aicoach"),
     )),

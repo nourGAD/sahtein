@@ -223,7 +223,7 @@ fun AdminClaimDialog(vm: AppVM, onDismiss: () -> Unit) {
 }
 
 @Composable
-fun AdminScreen(vm: AppVM, padding: PaddingValues, onUser: (String) -> Unit, onRemoteConfig: () -> Unit = {}) {
+fun AdminScreen(vm: AppVM, padding: PaddingValues, onUser: (String) -> Unit, onRemoteConfig: () -> Unit = {}, onCommunity: () -> Unit = {}) {
     val ctx = LocalContext.current
     var q by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf("all") }
@@ -236,6 +236,7 @@ fun AdminScreen(vm: AppVM, padding: PaddingValues, onUser: (String) -> Unit, onR
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { BentoHeader(LocalLang.current.pick("Admin dashboard", "لوحة الإدارة"), LocalLang.current.pick("Users and app management", "المستخدمين وإدارة التطبيق")) }
+        item { androidx.compose.material3.OutlinedButton(onClick = onCommunity, modifier = Modifier.fillMaxWidth()) { Text("👥 " + LocalLang.current.pick("Community review (reports)", "مراجعة المجتمع (البلاغات)")) } }
         item { androidx.compose.material3.Button(onClick = onRemoteConfig, modifier = Modifier.fillMaxWidth()) { Text("🎉 " + LocalLang.current.pick("Seasons, banners & social links", "المناسبات والبانرات ولينكات السوشيال")) } }
         item {
             AppCard {

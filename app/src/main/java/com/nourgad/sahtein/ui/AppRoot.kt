@@ -100,7 +100,7 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
                         "workouts" to { go("workouts") }, "progress" to { go("progress") }, "measurements" to { go("measurements") },
                         "history" to { go("history") }, "reports" to { go("history") }, "water" to { go("water") }, "supplements" to { go("supplements") },
                         "fasting" to { go("fasting") }, "reminders" to { go("settings") }, "health" to { go("health") }, "friends" to { go("friends") },
-                        "mycoach" to { go("settings") }, "aicoach" to { go("coach") }, "coachdash" to { go("coachdash") }, "account" to { go("settings") }, "services" to { go("services") }, "occasions" to { go("today") }, "social" to { go("services") },
+                        "mycoach" to { go("settings") }, "aicoach" to { go("coach") }, "coachdash" to { go("coachdash") }, "account" to { go("settings") }, "services" to { go("services") }, "community" to { go("community") }, "occasions" to { go("today") }, "social" to { go("services") },
                     )
     val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
     LaunchedEffect(Unit) {
@@ -256,7 +256,7 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
                 composable("measurements") { MeasurementsScreen(vm, padding) }
                 composable("fasting") { FastingScreen(vm, padding) }
                 composable("friends") { FriendsScreen(vm, padding) }
-                composable("admin") { AdminScreen(vm, padding, onUser = { nav.navigate("admin/$it") }, onRemoteConfig = { nav.navigate("remoteconfig") }) }
+                composable("admin") { AdminScreen(vm, padding, onUser = { nav.navigate("admin/$it") }, onRemoteConfig = { nav.navigate("remoteconfig") }, onCommunity = { nav.navigate("communityadmin") }) }
                 composable("admin/{code}") { e -> AdminUserScreen(vm, e.arguments?.getString("code") ?: "", padding) }
                 composable("mealplan") {
                     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -274,6 +274,15 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
                         AdvertiseCard(remote)
                         SocialLinksCard(remote)
                     }
+                }
+                composable("community") {
+                    CommunityScreen(vm.communityApi, vm.avatarFemale(), vm.avatarState().stage, vm.avatarState().stage,
+                        com.nourgad.sahtein.data.Prefs.nickname(androidx.compose.ui.platform.LocalContext.current), vm.communityRulesAccepted,
+                        onAcceptRules = { vm.communityRulesAccepted = true },
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp))
+                }
+                composable("communityadmin") {
+                    CommunityAdminScreen(vm.communityApi, androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp))
                 }
                 composable("remoteconfig") {
                     RemoteConfigEditor(vm.configApi, java.time.LocalDate.now().toString(), androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp))
@@ -335,6 +344,8 @@ private fun titleFor(route: String, lang: LangCtx): String = when (route) {
     "guide" -> lang.pick("Sahtein guide", "دليل صحتين")
     "services" -> lang.pick("Services", "الخدمات")
     "remoteconfig" -> lang.pick("Seasons & social", "المناسبات والسوشيال")
+    "community" -> lang.pick("Community", "المجتمع")
+    "communityadmin" -> lang.pick("Community review", "مراجعة المجتمع")
     "coachdash" -> lang.pick("Coach dashboard", "لوحة الكوتش")
     "history", "day" -> lang.t(S.history)
     "week" -> lang.t(S.weeklyReport)

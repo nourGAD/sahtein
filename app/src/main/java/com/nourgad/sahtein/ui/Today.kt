@@ -1,5 +1,6 @@
 package com.nourgad.sahtein.ui
 
+import androidx.compose.runtime.collectAsState
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -111,6 +112,18 @@ fun TodayScreen(
                     Pill("🔥 $streak", Amber)
                     Spacer(Modifier.height(4.dp))
                     Pill("⭐ ${tr(S.levelLbl)} ${Stats.level(xp)}", Purple)
+                }
+            }
+        }
+        item {
+            val logsNow by vm.allLogs.collectAsState()
+            val sessionsNow by vm.sessions.collectAsState()
+            val state = remember(logsNow, sessionsNow) { vm.avatarState() }
+            var female by remember { mutableStateOf(vm.avatarFemale()) }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                AvatarCard(female, state) { female = it; vm.setAvatarFemale(it) }
+                OutlinedButton(onClick = { onOpen("community") }, modifier = Modifier.fillMaxWidth()) {
+                    Text("👥 " + LocalLang.current.pick("Community: share and cheer each other on", "المجتمع: شارك وشجّع غيرك"))
                 }
             }
         }

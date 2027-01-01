@@ -118,6 +118,7 @@ fun SahteinApp(initialTab: Tab = Tab.TODAY) {
     val saved = remember { Saved(store) }
     val social = remember { SocialApi(ai) }
     val coachApi = remember { CoachApi { ai.installId } }
+    val communityApi = remember { CommunityApi { ai.installId } }
     val customEx = remember { com.nourgad.sahtein.domain.CustomExerciseStore({ store.get(it) }, { k, v -> if (v == null) store.remove(k) else store.put(k, v) }).also { it.apply() } }
     val configApi = remember { ConfigApi({ ai.installId }, load = { store.get("remote_cfg") }, save = { store.put("remote_cfg", it) }) }
     val remote by rememberRemoteConfig(configApi)
@@ -132,7 +133,7 @@ fun SahteinApp(initialTab: Tab = Tab.TODAY) {
                                     "measurements" to { page = "measure" }, "history" to { page = "history" }, "reports" to { tab = Tab.TODAY },
                                     "water" to { tab = Tab.TODAY }, "supplements" to { page = "supps" }, "reminders" to { tab = Tab.PLAN },
                                     "health" to { tab = Tab.TODAY }, "friends" to { tab = Tab.FRIENDS }, "mycoach" to { tab = Tab.PLAN },
-                                    "aicoach" to { page = "coach" }, "coachdash" to { page = "coachdash" }, "account" to { tab = Tab.PLAN }, "services" to { tab = Tab.SERVICES }, "occasions" to { tab = Tab.TODAY }, "social" to { tab = Tab.SERVICES },
+                                    "aicoach" to { page = "coach" }, "coachdash" to { page = "coachdash" }, "account" to { tab = Tab.PLAN }, "services" to { tab = Tab.SERVICES }, "community" to { page = "community" }, "occasions" to { tab = Tab.TODAY }, "social" to { tab = Tab.SERVICES },
     )
     var restoreTick by remember { mutableStateOf(0) }
     fun reloadAll() {
@@ -203,9 +204,15 @@ fun SahteinApp(initialTab: Tab = Tab.TODAY) {
                                     "progress" -> ProgressScreenIos(log, plan, saved, today, p.weightKg)
                                     "measure" -> MeasurementsScreenIos(store, today)
                                     "supps" -> SupplementsScreenIos(store, today)
-                                    "admin" -> AdminScreenIos(social) { page = "remoteconfig" }
+                                    "admin" -> AdminScreenIos(social, onCommunity = { page = "communityadmin" }) { page = "remoteconfig" }
                                     "guide" -> GuideScreen()
                                     "coachdash" -> CoachDashboardScreen(coachApi)
+                                    "community" -> {
+                                        val st = avatarStateIos(log, plan, saved, today)
+                                        CommunityScreen(communityApi, store.get("avatar_female")?.let { it == "1" } ?: p.female, st.stage, st.stage,
+                                            store.get("nickname").orEmpty(), store.get("community_rules") == "1", onAcceptRules = { store.put("community_rules", "1") })
+                                    }
+                                    "communityadmin" -> CommunityAdminScreen(communityApi)
                                     "remoteconfig" -> RemoteConfigEditor(configApi, kotlinx.datetime.LocalDate.fromEpochDays(today.toInt()).toString())
                                 }
                             } else when (tab) {
@@ -283,6 +290,16 @@ private fun TodayScreen(
             Text(tr(S.hello), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         }
         item { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { InboxCard(social, store) } }
+        item {
+            val st = remember(all.size, today) { avatarStateIos(all, plan, saved, today) }
+            var female by remember { mutableStateOf(store.get("avatar_female")?.let { it == "1" } ?: profile.female) }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                AvatarCard(female, st) { female = it; store.put("avatar_female", if (it) "1" else "0") }
+                OutlinedButton(onClick = { onPage("community") }, modifier = Modifier.fillMaxWidth()) {
+                    Text("👥 " + LocalLang.current.pick("Community: share and cheer each other on", "المجتمع: شارك وشجّع غيرك"))
+                }
+            }
+        }
         item {
             // Reminders are off until the user turns them on: ask once here instead of hiding it in My plan.
             var asked by remember { mutableStateOf(store.get("rem_on") != null) }
@@ -715,4 +732,13 @@ private fun RemindersCard(store: LocalStore) {
         }
         status?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
     }
+}
+
+
+/** Character level from the last 14 days (days on target, days logged, exercises done). */
+internal fun avatarStateIos(entries: List<LogEntry>, plan: com.nourgad.sahtein.domain.Plan, saved: Saved, today: Long): com.nourgad.sahtein.domain.AvatarState {
+    val days = (today - 13)..today
+    val logged = days.count { d -> entries.any { it.day == d } }
+    val on = days.count { d -> entries.any { it.day == d } && dayFacts(d, entries, plan, saved).onTarget }
+    return com.nourgad.sahtein.domain.Avatar.compute(on, logged, days.sumOf { saved.workouts(it) }.coerceAtMost(8))
 }

@@ -336,6 +336,26 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     }
     val coachApi = com.nourgad.sahtein.shared.CoachApi { installIdNow() }
     val cheersApi = com.nourgad.sahtein.ui.CheersApi { installIdNow() }
+    val communityApi = com.nourgad.sahtein.shared.CommunityApi { installIdNow() }
+    private val avatarPrefs get() = getApplication<Application>().getSharedPreferences("sahtein_avatar", android.content.Context.MODE_PRIVATE)
+    /** Character look: girl or boy (defaults to the profile's sex). */
+    fun avatarFemale(): Boolean = if (avatarPrefs.contains("female")) avatarPrefs.getBoolean("female", false) else profile.value.profile?.female == true
+    fun setAvatarFemale(f: Boolean) = avatarPrefs.edit().putBoolean("female", f).apply()
+    var communityRulesAccepted: Boolean
+        get() = avatarPrefs.getBoolean("rules", false)
+        set(v) { avatarPrefs.edit().putBoolean("rules", v).apply() }
+    /** Character level from the last 14 days: days on target, days logged, workouts. */
+    fun avatarState(): com.nourgad.sahtein.domain.AvatarState {
+        val p = profile.value.profile ?: return com.nourgad.sahtein.domain.Avatar.compute(0, 0, 0)
+        val plan = p.plan(); val t = today(); val days = (t - 13)..t
+        var on = 0; var logged = 0
+        val byDay = allLogs.value.filter { it.epochDay in days }.groupBy { it.epochDay }
+        for ((_, logs) in byDay) {
+            logged++
+            if (logs.sumOf { it.kcal } in plan.targetKcal * 0.9..plan.targetKcal * 1.1) on++
+        }
+        return com.nourgad.sahtein.domain.Avatar.compute(on, logged, sessions.value.count { it.epochDay in days })
+    }
     private val customPrefs get() = getApplication<Application>().getSharedPreferences("sahtein_custom", android.content.Context.MODE_PRIVATE)
     /** The user's own exercises (with machine photos); applied at start so they show up everywhere. */
     val customExercises = com.nourgad.sahtein.domain.CustomExerciseStore(
