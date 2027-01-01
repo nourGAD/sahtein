@@ -341,6 +341,12 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     /** Character look: girl or boy (defaults to the profile's sex). */
     fun avatarFemale(): Boolean = if (avatarPrefs.contains("female")) avatarPrefs.getBoolean("female", false) else profile.value.profile?.female == true
     fun setAvatarFemale(f: Boolean) = avatarPrefs.edit().putBoolean("female", f).apply()
+    /** The user's face on their character (base64 JPEG), kept on the phone and uploaded for the community. */
+    fun avatarPhoto(): String? = avatarPrefs.getString("photo", null)
+    fun setAvatarPhoto(b64: String?) {
+        avatarPrefs.edit().apply { if (b64 == null) remove("photo") else putString("photo", b64) }.apply()
+        viewModelScope.launch { runCatching { if (b64 == null) communityApi.removePhoto() else communityApi.uploadPhoto(b64) } }
+    }
     var communityRulesAccepted: Boolean
         get() = avatarPrefs.getBoolean("rules", false)
         set(v) { avatarPrefs.edit().putBoolean("rules", v).apply() }

@@ -22,20 +22,20 @@ export class FirestoreDms {
 
 function card(k, u) {
   return { code: u.code || userCode(k), name: u.name && u.name !== '🙂' ? u.name : '🙂', female: !!u.avatarF, stage: u.avatarStage || 3,
-    level: u.level || 1, country: u.profile?.country || '', lastSeen: u.lastSeen || 0 };
+    level: u.level || 1, country: u.profile?.country || '', lastSeen: u.lastSeen || 0, photoV: u.photoV || 0 };
 }
 
 /** Handles /v1/community/me, /users/:code, /friends/*, /dm/*, /notifs/read. */
 export async function handleSocial(req, res, url, installId, users, dms, community, deps) {
   const path = url.pathname;
   const ok = path === '/v1/community/me' || path.startsWith('/v1/community/users/') || path.startsWith('/v1/community/friends/')
-    || path.startsWith('/v1/community/dm/') || path === '/v1/community/notifs/read' || path === '/v1/community/me/profile';
+    || path.startsWith('/v1/community/dm/') || path === '/v1/community/notifs/read' || path === '/v1/community/me/profile' || path === '/v1/community/me/photo';
   if (!ok) return false;
   const { readJson, send } = deps;
   const key = memberKey(installId);
   const me = (await users.get(key)) || {};
   const meCode = me.code || userCode(key);
-  const body = req.method === 'POST' ? await readJson(req, 32 * 1024) : {};
+  const body = req.method === 'POST' ? await readJson(req, 800 * 1024) : {};
   const friends = new Set(me.friends || []);
   const blocked = new Set(me.blocked || []);
 
@@ -51,6 +51,19 @@ export async function handleSocial(req, res, url, installId, users, dms, communi
     const profile = { bio, country: clean(body.country, 40), email, phone, showEmail: !!body.showEmail, showPhone: !!body.showPhone };
     await users.put(key, { name, profile, avatarF: !!body.female, avatarStage: Math.max(1, Math.min(5, Number(body.stage) || 3)), level: Math.max(1, Math.min(99, Number(body.level) || me.level || 1)) });
     send(res, 200, { ok: true, code: meCode });
+    return true;
+  }
+
+  // ---------- my face photo on the character (shown to everyone in the community; reportable) ----------
+  if (path === '/v1/community/me/photo' && req.method === 'POST') {
+    if (body.remove) { await users.put(key, { photoV: 0 }); send(res, 200, { ok: true, photoV: 0 }); return true; }
+    const img = String(body.image || '');
+    if (img.length < 500 || img.length > 700 * 1024 || !/^[A-Za-z0-9+/=]+$/.test(img)) { send(res, 400, { error: 'bad_image' }); return true; }
+    if ((me.bannedUntil || 0) > Date.now()) { send(res, 403, { error: 'banned' }); return true; }
+    await community.putImage(`u_${meCode}`, img);
+    const v = Date.now();
+    await users.put(key, { photoV: v });
+    send(res, 200, { ok: true, photoV: v });
     return true;
   }
 
@@ -74,6 +87,14 @@ export async function handleSocial(req, res, url, installId, users, dms, communi
   }
 
   // ---------- someone's profile ----------
+  const ph = path.match(/^\/v1\/community\/users\/([0-9A-F]{8})\/photo$/);
+  if (ph && req.method === 'GET') {
+    const f = await users.byCode(ph[1]);
+    const data = f && f[1].photoV && !blocked.has(ph[1]) ? await community.getImage(`u_${ph[1]}`) : null;
+    if (!data) { send(res, 404, { error: 'not_found' }); return true; }
+    send(res, 200, { data, v: f[1].photoV });
+    return true;
+  }
   const um = path.match(/^\/v1\/community\/users\/([0-9A-F]{8})$/);
   if (um && req.method === 'GET') {
     const f = await users.byCode(um[1]);

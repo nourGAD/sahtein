@@ -601,3 +601,21 @@ test('social: profiles, friend requests, messages only between friends, contact 
   await call(A, 'POST', '/v1/community/friends/remove', { code: cb });
   assert.equal((await call(B, 'POST', `/v1/community/dm/${ca}`, { text: 'hi' }))[0], 403);
 });
+
+test('profile photo on the character: upload, fetch, remove', async () => {
+  const { handleSocial, MemoryDms } = await import('../src/social.js');
+  const { MemoryCommunity } = await import('../src/community.js');
+  const { MemoryUsers, userCode } = await import('../src/users.js');
+  const { memberKey } = await import('../src/groups.js');
+  const users = new MemoryUsers(); const community = new MemoryCommunity(); const out = [];
+  const deps = { readJson: async (r) => r.body, send: (res, c, b) => out.push([c, b]) };
+  const call = async (id, method, path, body = {}) => { await handleSocial({ method, body }, {}, new URL('http://x' + path), id, users, new MemoryDms(), community, deps); return out.at(-1); };
+  const A = '123e4567-e89b-12d3-a456-426614174000', B = '223e4567-e89b-12d3-a456-426614174000';
+  const ca = userCode(memberKey(A));
+  await users.put(memberKey(B), { name: 'B' });
+  assert.equal((await call(B, 'GET', `/v1/community/users/${ca}/photo`))[0], 404);
+  assert.equal((await call(A, 'POST', '/v1/community/me/photo', { image: 'Q'.repeat(1000) }))[0], 200);
+  assert.equal((await call(B, 'GET', `/v1/community/users/${ca}/photo`))[1].data.length, 1000);
+  await call(A, 'POST', '/v1/community/me/photo', { remove: true });
+  assert.equal((await call(B, 'GET', `/v1/community/users/${ca}/photo`))[0], 404);
+});

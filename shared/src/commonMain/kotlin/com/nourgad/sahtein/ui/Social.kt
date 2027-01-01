@@ -37,10 +37,10 @@ private fun seen(at: Long, l: LangCtx): String {
 }
 
 @Composable
-internal fun PersonRow(p: CPerson, trailing: @Composable RowScope.() -> Unit = {}, onClick: () -> Unit) {
+internal fun PersonRow(api: CommunityApi, p: CPerson, trailing: @Composable RowScope.() -> Unit = {}, onClick: () -> Unit) {
     val l = LocalLang.current
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        AvatarFigure(p.female, p.stage, Modifier.size(38.dp, 50.dp))
+        Face(api, p.code, p.photoV, p.female, p.stage, Modifier.size(40.dp, 56.dp))
         Column(Modifier.weight(1f).padding(start = 8.dp)) {
             Text(p.name, fontWeight = FontWeight.SemiBold)
             Text(listOf("${l.pick("Level", "مستوى")} ${p.stage}", p.country, seen(p.lastSeen, l)).filter { it.isNotBlank() }.joinToString(" · "),
@@ -67,7 +67,7 @@ internal fun ProfileScreen(api: CommunityApi, code: String, contentPadding: Padd
         item {
             AppCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    AvatarFigure(x.person.female, x.person.stage, Modifier.size(90.dp, 120.dp))
+                    Face(api, x.person.code, x.person.photoV, x.person.female, x.person.stage, Modifier.size(96.dp, 134.dp))
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
                         Text(x.person.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         Text("${l.pick("Level", "مستوى")} ${x.person.stage}/5" + if (x.person.country.isNotBlank()) " · 📍 ${x.person.country}" else "")
@@ -130,7 +130,7 @@ internal fun FriendsTab(api: CommunityApi, me: CMe, onProfile: (String) -> Unit,
         if (me.incoming.isNotEmpty()) AppCard {
             Text(l.pick("Friend requests", "طلبات الصداقة") + " (${me.incoming.size})", style = MaterialTheme.typography.titleMedium)
             me.incoming.forEach { p ->
-                PersonRow(p, trailing = {
+                PersonRow(api, p, trailing = {
                     TextButton(onClick = { scope.launch { api.friend("accept", p.code); onChanged() } }) { Text(l.pick("Accept", "قبول")) }
                     TextButton(onClick = { scope.launch { api.friend("decline", p.code); onChanged() } }) { Text("✕") }
                 }) { onProfile(p.code) }
@@ -139,17 +139,17 @@ internal fun FriendsTab(api: CommunityApi, me: CMe, onProfile: (String) -> Unit,
         AppCard {
             Text(l.pick("Friends", "الأصدقاء") + " (${me.friends.size})", style = MaterialTheme.typography.titleMedium)
             if (me.friends.isEmpty()) Text(l.pick("No friends yet. Add someone from the feed!", "لسه مفيش أصدقاء. ضيف حد من الفيد!"), style = MaterialTheme.typography.bodySmall)
-            me.friends.forEach { p -> PersonRow(p, trailing = { TextButton(onClick = { onMessage(p.code) }) { Text("💬") } }) { onProfile(p.code) } }
+            me.friends.forEach { p -> PersonRow(api, p, trailing = { TextButton(onClick = { onMessage(p.code) }) { Text("💬") } }) { onProfile(p.code) } }
         }
         if (me.outgoing.isNotEmpty()) AppCard {
             Text(l.pick("Sent requests", "طلبات بعتها"), style = MaterialTheme.typography.titleSmall)
-            me.outgoing.forEach { p -> PersonRow(p, trailing = { TextButton(onClick = { scope.launch { api.friend("remove", p.code); onChanged() } }) { Text(l.pick("Cancel", "إلغاء")) } }) { onProfile(p.code) } }
+            me.outgoing.forEach { p -> PersonRow(api, p, trailing = { TextButton(onClick = { scope.launch { api.friend("remove", p.code); onChanged() } }) { Text(l.pick("Cancel", "إلغاء")) } }) { onProfile(p.code) } }
         }
     }
 }
 
 @Composable
-internal fun MessagesTab(me: CMe, onChat: (String) -> Unit) {
+internal fun MessagesTab(api: CommunityApi, me: CMe, onChat: (String) -> Unit) {
     val l = LocalLang.current
     AppCard {
         Text(l.pick("Messages", "الرسايل"), style = MaterialTheme.typography.titleMedium)
@@ -157,7 +157,7 @@ internal fun MessagesTab(me: CMe, onChat: (String) -> Unit) {
         val sorted = me.friends.sortedByDescending { me.unread[it.code] ?: 0 }
         if (sorted.isEmpty()) Text(l.pick("Add friends to start chatting.", "ضيف أصدقاء عشان تبدأ تتكلم."), modifier = Modifier.padding(top = 6.dp))
         sorted.forEach { p ->
-            PersonRow(p, trailing = {
+            PersonRow(api, p, trailing = {
                 val n = me.unread[p.code] ?: 0
                 if (n > 0) Badge { Text("$n") }
             }) { onChat(p.code) }
@@ -181,7 +181,7 @@ internal fun ChatScreen(api: CommunityApi, code: String, contentPadding: Padding
     Column(Modifier.fillMaxSize().padding(contentPadding)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack) { Text("‹") }
-            who?.let { p -> Box(Modifier.weight(1f)) { PersonRow(p) { onProfile(p.code) } } }
+            who?.let { p -> Box(Modifier.weight(1f)) { PersonRow(api, p) { onProfile(p.code) } } }
         }
         if (closed) Text(l.pick("You can only message friends.", "الرسايل للأصدقاء بس."), color = MaterialTheme.colorScheme.error)
         LazyColumn(Modifier.weight(1f), state = list, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -209,7 +209,7 @@ internal fun ChatScreen(api: CommunityApi, code: String, contentPadding: Padding
 }
 
 @Composable
-internal fun NotifsTab(me: CMe, onProfile: (String) -> Unit, onPost: (String) -> Unit) {
+internal fun NotifsTab(api: CommunityApi, me: CMe, onProfile: (String) -> Unit, onPost: (String) -> Unit) {
     val l = LocalLang.current
     AppCard {
         Text(l.pick("Notifications", "الإشعارات"), style = MaterialTheme.typography.titleMedium)
@@ -232,7 +232,7 @@ internal fun NotifsTab(me: CMe, onProfile: (String) -> Unit, onPost: (String) ->
 
 /** Edit my public profile. Email and phone are optional and shown to friends only if switched on. */
 @Composable
-internal fun MyProfileEditor(api: CommunityApi, me: CMe, female: Boolean, stage: Int, level: Int, suggestedName: String, suggestedEmail: String, onSaved: () -> Unit) {
+internal fun MyProfileEditor(api: CommunityApi, me: CMe, female: Boolean, stage: Int, level: Int, suggestedName: String, suggestedEmail: String, myPhoto: androidx.compose.ui.graphics.ImageBitmap?, onSaved: () -> Unit) {
     val l = LocalLang.current
     val scope = rememberCoroutineScope()
     var name by remember(me.code) { mutableStateOf(me.name.ifBlank { suggestedName }) }
@@ -245,7 +245,7 @@ internal fun MyProfileEditor(api: CommunityApi, me: CMe, female: Boolean, stage:
     var status by remember { mutableStateOf<String?>(null) }
     AppCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            AvatarFigure(female, stage, Modifier.size(60.dp, 80.dp))
+            AvatarFigure(female, stage, Modifier.size(60.dp, 84.dp), myPhoto)
             Column(Modifier.padding(start = 10.dp)) {
                 Text(l.pick("My profile", "بروفايلي"), style = MaterialTheme.typography.titleMedium)
                 Text(l.pick("Code: ${me.code}", "الكود: ${me.code}"), style = MaterialTheme.typography.bodySmall)

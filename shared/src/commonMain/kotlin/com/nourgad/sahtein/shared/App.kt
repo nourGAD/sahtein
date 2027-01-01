@@ -211,13 +211,14 @@ fun SahteinApp(initialTab: Tab = Tab.TODAY) {
                                         val st = avatarStateIos(log, plan, saved, today)
                                         CommunityScreen(communityApi, store.get("avatar_female")?.let { it == "1" } ?: p.female, st.stage, st.stage,
                                             store.get("nickname").orEmpty(), store.get("community_rules") == "1", onAcceptRules = { store.put("community_rules", "1") },
-                                            suggestedEmail = store.get("acct_email").orEmpty())
+                                            suggestedEmail = store.get("acct_email").orEmpty(),
+                                            myPhoto = remember { store.get("avatar_photo")?.let { decodeBase64Image(it) } })
                                     }
                                     "communityadmin" -> CommunityAdminScreen(communityApi)
                                     "remoteconfig" -> RemoteConfigEditor(configApi, kotlinx.datetime.LocalDate.fromEpochDays(today.toInt()).toString())
                                 }
                             } else when (tab) {
-                                Tab.TODAY -> TodayScreen(p, plan, today, log, saved, store, social, { page = it }, remote, { id -> featureActions[id]?.invoke() }, { tab = Tab.FOOD }) { e -> saveLog(log - e) }
+                                Tab.TODAY -> TodayScreen(p, plan, today, log, saved, store, social, { page = it }, remote, { id -> featureActions[id]?.invoke() }, communityApi, { tab = Tab.FOOD }) { e -> saveLog(log - e) }
                                 Tab.FOOD -> FoodScreen(ai, today, store, plan, p.style) { added -> saveLog(log + added); tab = Tab.TODAY }
                                 Tab.WORKOUTS -> WorkoutsScreen(saved, today, customEx)
                                 Tab.FRIENDS -> FriendsScreen(friendsApi, store, today, log, plan, saved)
@@ -279,7 +280,7 @@ private fun Onboarding(arabic: Boolean, female: Boolean, onLang: (Boolean) -> Un
 @Composable
 private fun TodayScreen(
     profile: Profile, plan: Plan, today: Long, all: List<LogEntry>, saved: Saved, store: LocalStore, social: SocialApi, onPage: (String) -> Unit,
-    remote: com.nourgad.sahtein.domain.RemoteConfig, onFeature: (String) -> Unit,
+    remote: com.nourgad.sahtein.domain.RemoteConfig, onFeature: (String) -> Unit, communityApi: CommunityApi,
     onAdd: () -> Unit, onRemove: (LogEntry) -> Unit,
 ) {
     val l = LocalLang.current
@@ -294,8 +295,13 @@ private fun TodayScreen(
         item {
             val st = remember(all.size, today) { avatarStateIos(all, plan, saved, today) }
             var female by remember { mutableStateOf(store.get("avatar_female")?.let { it == "1" } ?: profile.female) }
+            var photoB64 by remember { mutableStateOf(store.get("avatar_photo")) }
+            val photo = remember(photoB64) { photoB64?.let { decodeBase64Image(it) } }
+            val tScope = rememberCoroutineScope()
+            val picker = rememberPhotoPicker { b -> if (b != null) { photoB64 = b; store.put("avatar_photo", b); tScope.launch { communityApi.uploadPhoto(b) } } }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                AvatarCard(female, st) { female = it; store.put("avatar_female", if (it) "1" else "0") }
+                AvatarCard(female, st, onGender = { female = it; store.put("avatar_female", if (it) "1" else "0") }, photo = photo,
+                    onPhoto = { picker.pick(false) }, onRemovePhoto = { photoB64 = null; store.remove("avatar_photo"); tScope.launch { communityApi.removePhoto() } })
                 OutlinedButton(onClick = { onPage("community") }, modifier = Modifier.fillMaxWidth()) {
                     Text("👥 " + LocalLang.current.pick("Community: share and cheer each other on", "المجتمع: شارك وشجّع غيرك"))
                 }

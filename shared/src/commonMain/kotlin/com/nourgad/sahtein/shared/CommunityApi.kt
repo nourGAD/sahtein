@@ -15,12 +15,12 @@ data class CPost(
     val id: String, val room: String, val kind: String, val text: String, val hasImage: Boolean,
     val authorCode: String, val name: String, val female: Boolean, val stage: Int, val level: Int,
     val likes: Int, val liked: Boolean, val comments: Int, val at: Long, val mine: Boolean, val pending: Boolean,
-    val reports: Int = 0, val hidden: Boolean = false,
+    val reports: Int = 0, val hidden: Boolean = false, val photoV: Long = 0,
 )
-data class CComment(val id: String, val text: String, val name: String, val code: String, val female: Boolean, val stage: Int, val at: Long, val mine: Boolean)
+data class CComment(val id: String, val text: String, val name: String, val code: String, val female: Boolean, val stage: Int, val at: Long, val mine: Boolean, val photoV: Long = 0)
 data class CFeed(val rooms: List<String>, val presets: Map<String, String>, val posts: List<CPost>)
 data class CProfile(val name: String, val code: String, val banned: Boolean, val blocked: Set<String>)
-data class CPerson(val code: String, val name: String, val female: Boolean, val stage: Int, val level: Int, val country: String, val lastSeen: Long)
+data class CPerson(val code: String, val name: String, val female: Boolean, val stage: Int, val level: Int, val country: String, val lastSeen: Long, val photoV: Long = 0)
 data class CNotif(val type: String, val from: String, val fromName: String, val postId: String, val text: String, val at: Long, val read: Boolean)
 data class CMe(
     val code: String, val name: String, val bio: String, val country: String, val email: String, val phone: String,
@@ -57,7 +57,7 @@ class CommunityApi(private val installId: () -> String) {
         val a = j["author"] as? JsonObject ?: JsonObject(emptyMap())
         return CPost(j.s("id"), j.s("room"), j.s("kind"), j.s("text"), j.b("hasImage"), a.s("code"), a.s("name"), a.s("gender") == "f",
             a.i("stage").coerceIn(1, 5), a.i("level"), j.i("likes"), j.b("liked"), j.i("comments"), j.l("at"), j.b("mine"), j.b("pending"),
-            j.i("reports"), j.b("hidden"))
+            j.i("reports"), j.b("hidden"), a.l("photoV"))
     }
 
     suspend fun profile(): CProfile? = call("GET", "/v1/community/profile").second?.let {
@@ -86,7 +86,7 @@ class CommunityApi(private val installId: () -> String) {
 
     suspend fun detail(id: String): Pair<CPost, List<CComment>>? = call("GET", "/v1/community/posts/$id").let { (st, j) ->
         if (st != 200 || j == null) return null
-        post(j["post"]!!.jsonObject) to j.arr("comments").map { CComment(it.s("id"), it.s("text"), it.s("name"), it.s("code"), it.s("gender") == "f", it.i("stage").coerceIn(1, 5), it.l("at"), it.b("mine")) }
+        post(j["post"]!!.jsonObject) to j.arr("comments").map { CComment(it.s("id"), it.s("text"), it.s("name"), it.s("code"), it.s("gender") == "f", it.i("stage").coerceIn(1, 5), it.l("at"), it.b("mine"), it.l("photoV")) }
     }
     suspend fun image(id: String): String? = call("GET", "/v1/community/posts/$id/image").second?.s("data")?.ifBlank { null }
     suspend fun like(id: String): Pair<Int, Boolean>? = call("POST", "/v1/community/posts/$id/like").second?.let { it.i("likes") to it.b("liked") }
@@ -98,7 +98,20 @@ class CommunityApi(private val installId: () -> String) {
     suspend fun block(code: String, unblock: Boolean = false) = call("POST", "/v1/community/block", buildJsonObject { put("code", code); put("unblock", unblock) }).first == 200
 
     // ---------- social ----------
-    private fun person(j: JsonObject) = CPerson(j.s("code"), j.s("name"), j.b("female"), j.i("stage").coerceIn(1, 5), j.i("level"), j.s("country"), j.l("lastSeen"))
+    private fun person(j: JsonObject) = CPerson(j.s("code"), j.s("name"), j.b("female"), j.i("stage").coerceIn(1, 5), j.i("level"), j.s("country"), j.l("lastSeen"), j.l("photoV"))
+
+    private val photoCache = mutableMapOf<String, androidx.compose.ui.graphics.ImageBitmap?>()
+    /** Someone's face photo (cached per version); null if none. */
+    suspend fun userPhoto(code: String, v: Long): androidx.compose.ui.graphics.ImageBitmap? {
+        if (v <= 0) return null
+        val k = "$code:$v"
+        if (photoCache.containsKey(k)) return photoCache[k]
+        val img = call("GET", "/v1/community/users/$code/photo").second?.s("data")?.let { decodeBase64Image(it) }
+        photoCache[k] = img
+        return img
+    }
+    suspend fun uploadPhoto(base64: String) = call("POST", "/v1/community/me/photo", buildJsonObject { put("image", base64) }).first == 200
+    suspend fun removePhoto() = call("POST", "/v1/community/me/photo", buildJsonObject { put("remove", true) }).first == 200
 
     suspend fun me(): CMe? = call("GET", "/v1/community/me").let { (st, j) ->
         if (st != 200 || j == null) return null

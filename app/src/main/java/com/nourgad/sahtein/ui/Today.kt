@@ -120,8 +120,12 @@ fun TodayScreen(
             val sessionsNow by vm.sessions.collectAsState()
             val state = remember(logsNow, sessionsNow) { vm.avatarState() }
             var female by remember { mutableStateOf(vm.avatarFemale()) }
+            var photoB64 by remember { mutableStateOf(vm.avatarPhoto()) }
+            val photo = remember(photoB64) { photoB64?.let { com.nourgad.sahtein.shared.decodeBase64Image(it) } }
+            val picker = com.nourgad.sahtein.shared.rememberPhotoPicker { b -> if (b != null) { photoB64 = b; vm.setAvatarPhoto(b) } }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                AvatarCard(female, state) { female = it; vm.setAvatarFemale(it) }
+                AvatarCard(female, state, onGender = { female = it; vm.setAvatarFemale(it) }, photo = photo,
+                    onPhoto = { picker.pick(false) }, onRemovePhoto = { photoB64 = null; vm.setAvatarPhoto(null) })
                 OutlinedButton(onClick = { onOpen("community") }, modifier = Modifier.fillMaxWidth()) {
                     Text("👥 " + LocalLang.current.pick("Community: share and cheer each other on", "المجتمع: شارك وشجّع غيرك"))
                 }

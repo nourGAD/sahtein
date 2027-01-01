@@ -63,6 +63,7 @@ private fun errorText(e: String, l: LangCtx) = when {
 fun CommunityScreen(
     api: CommunityApi, female: Boolean, stage: Int, level: Int, suggestedName: String,
     rulesAccepted: Boolean, onAcceptRules: () -> Unit, contentPadding: PaddingValues = PaddingValues(16.dp), suggestedEmail: String = "",
+    myPhoto: androidx.compose.ui.graphics.ImageBitmap? = null,
 ) {
     val l = LocalLang.current
     val scope = rememberCoroutineScope()
@@ -102,7 +103,7 @@ fun CommunityScreen(
     LazyColumn(contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AvatarFigure(female, stage, Modifier.size(48.dp, 64.dp))
+                AvatarFigure(female, stage, Modifier.size(52.dp, 72.dp), myPhoto)
                 Column(Modifier.weight(1f).padding(start = 8.dp)) {
                     Text(l.pick("Sahtein community", "مجتمع صحتين"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text(l.pick("Share, chat and cheer each other on", "شارك واتكلم وشجّع غيرك"), style = MaterialTheme.typography.bodySmall)
@@ -130,9 +131,9 @@ fun CommunityScreen(
         }
         when (tab) {
             1 -> item { if (m == null) Text(l.pick("Loading…", "بيحمّل…")) else FriendsTab(api, m, onProfile = { profileCode = it }, onMessage = { chatCode = it }, onChanged = { meTick++ }) }
-            2 -> item { if (m == null) Text(l.pick("Loading…", "بيحمّل…")) else MessagesTab(m) { chatCode = it } }
-            3 -> item { if (m == null) Text(l.pick("Loading…", "بيحمّل…")) else NotifsTab(m, onProfile = { profileCode = it }, onPost = { open = it }) }
-            4 -> item { if (m == null) Text(l.pick("Loading…", "بيحمّل…")) else MyProfileEditor(api, m, female, stage, level, suggestedName, suggestedEmail) { meTick++ } }
+            2 -> item { if (m == null) Text(l.pick("Loading…", "بيحمّل…")) else MessagesTab(api, m) { chatCode = it } }
+            3 -> item { if (m == null) Text(l.pick("Loading…", "بيحمّل…")) else NotifsTab(api, m, onProfile = { profileCode = it }, onPost = { open = it }) }
+            4 -> item { if (m == null) Text(l.pick("Loading…", "بيحمّل…")) else MyProfileEditor(api, m, female, stage, level, suggestedName, suggestedEmail, myPhoto) { meTick++ } }
             else -> {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -190,10 +191,17 @@ private fun PostImage(api: CommunityApi, id: String) {
 }
 
 @Composable
-private fun AuthorRow(name: String, female: Boolean, stage: Int, at: Long, extra: String = "", onClick: (() -> Unit)? = null) {
+internal fun Face(api: CommunityApi, code: String, photoV: Long, female: Boolean, stage: Int, modifier: Modifier) {
+    var img by remember(code, photoV) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    LaunchedEffect(code, photoV) { img = api.userPhoto(code, photoV) }
+    AvatarFigure(female, stage, modifier, img)
+}
+
+@Composable
+private fun AuthorRow(api: CommunityApi, code: String, photoV: Long, name: String, female: Boolean, stage: Int, at: Long, extra: String = "", onClick: (() -> Unit)? = null) {
     val l = LocalLang.current
     Row(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier, verticalAlignment = Alignment.CenterVertically) {
-        AvatarFigure(female, stage, Modifier.size(34.dp, 46.dp))
+        Face(api, code, photoV, female, stage, Modifier.size(40.dp, 56.dp))
         Column(Modifier.weight(1f).padding(start = 6.dp)) {
             Text(name, fontWeight = FontWeight.SemiBold)
             Text("${l.pick("Level", "مستوى")} $stage · ${ago(at, l)}" + if (extra.isNotBlank()) " · $extra" else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -211,7 +219,7 @@ private fun PostCard(api: CommunityApi, p: CPost, onOpen: () -> Unit, onChanged:
     var reporting by remember { mutableStateOf(false) }
     AppCard(Modifier.clickable(onClick = onOpen)) {
         Row(verticalAlignment = Alignment.Top) {
-            Box(Modifier.weight(1f)) { AuthorRow(p.name, p.female, p.stage, p.at, roomLabel(p.room, l), onProfile) }
+            Box(Modifier.weight(1f)) { AuthorRow(api, p.authorCode, p.photoV, p.name, p.female, p.stage, p.at, roomLabel(p.room, l), onProfile) }
             Box {
                 TextButton(onClick = { menu = true }) { Text("⋮") }
                 DropdownMenu(menu, onDismissRequest = { menu = false }) {
@@ -320,7 +328,7 @@ private fun PostDetail(api: CommunityApi, id: String, female: Boolean, stage: In
         item { PostCard(api, d.first, onOpen = {}, onChanged = onBack, onBlocked = onBack, onProfile = { onProfile(d.first.authorCode) }) }
         items(d.second, key = { it.id }) { c ->
             AppCard {
-                AuthorRow(c.name, c.female, c.stage, c.at) { onProfile(c.code) }
+                AuthorRow(api, c.code, c.photoV, c.name, c.female, c.stage, c.at) { onProfile(c.code) }
                 Text(c.text, modifier = Modifier.padding(top = 4.dp))
             }
         }
@@ -355,7 +363,7 @@ fun CommunityAdminScreen(api: CommunityApi, contentPadding: PaddingValues = Padd
         else if (q.isEmpty()) item { Text(l.pick("Nothing to review 👌", "مفيش حاجة تتراجع 👌")) }
         else items(q, key = { it.id }) { p ->
             AppCard {
-                AuthorRow(p.name, p.female, p.stage, p.at, "${p.authorCode} · ${roomLabel(p.room, l)}")
+                AuthorRow(api, p.authorCode, p.photoV, p.name, p.female, p.stage, p.at, "${p.authorCode} · ${roomLabel(p.room, l)}")
                 Text(listOfNotNull(if (p.pending) "⏳ " + l.pick("waiting", "مستني") else null, if (p.hidden) "🙈 " + l.pick("hidden", "مخفي") else null,
                     if (p.reports > 0) "🚩 ${p.reports}" else null).joinToString(" · "), style = MaterialTheme.typography.labelMedium)
                 if (p.text.isNotBlank()) Text(p.text)

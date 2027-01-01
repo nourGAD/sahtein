@@ -50,7 +50,7 @@ const clean = (s, max) => String(s || '').replace(/[<>]/g, '').replace(/\s+\n/g,
 function postView(p, meCode) {
   return {
     id: p.id, room: p.room, kind: p.kind, text: p.text, preset: p.preset || '', hasImage: !!p.hasImage,
-    author: { code: p.authorCode, name: p.name, gender: p.gender || 'm', stage: p.stage || 3, level: p.level || 1 },
+    author: { code: p.authorCode, name: p.name, gender: p.gender || 'm', stage: p.stage || 3, level: p.level || 1, photoV: p.photoV || 0 },
     likes: (p.likers || []).length, liked: (p.likers || []).includes(meCode), comments: p.commentCount || 0,
     at: p.createdAt, mine: p.authorCode === meCode, pending: !!p.pending,
   };
@@ -163,7 +163,7 @@ export async function handleCommunity(req, res, url, installId, community, users
     const a = body.avatar || {};
     await community.putPost(id, {
       id, room, kind, text, preset, hasImage: kind === 'photo', pending, hidden: false,
-      authorKey: key, authorCode: meCode, name: me.name, level: Number(me.level) || 1,
+      authorKey: key, authorCode: meCode, name: me.name, level: Number(me.level) || 1, photoV: me.photoV || 0,
       gender: a.gender === 'f' ? 'f' : 'm', stage: Math.max(1, Math.min(5, Number(a.stage) || 3)),
       likers: [], reports: [], reasons: [], commentCount: 0, createdAt: Date.now(),
     });
@@ -185,7 +185,7 @@ export async function handleCommunity(req, res, url, installId, community, users
     }
     if (action === '' && req.method === 'GET') {
       const cs = (await community.commentsOf(p.id)).filter((c) => !blocked.has(c.authorCode) && !c.hidden);
-      send(res, 200, { post: postView(p, meCode), comments: cs.map((c) => ({ id: c.id, text: c.text, name: c.name, code: c.authorCode, gender: c.gender, stage: c.stage, at: c.at, mine: c.authorCode === meCode })) });
+      send(res, 200, { post: postView(p, meCode), comments: cs.map((c) => ({ id: c.id, text: c.text, name: c.name, code: c.authorCode, gender: c.gender, stage: c.stage, at: c.at, mine: c.authorCode === meCode, photoV: c.photoV || 0 })) });
       return true;
     }
     if (action === '/like' && req.method === 'POST') {
@@ -207,7 +207,7 @@ export async function handleCommunity(req, res, url, installId, community, users
       const why = textProblem(text);
       if (why) { send(res, 400, { error: 'not_allowed', why }); return true; }
       const a = body.avatar || {};
-      await community.addComment({ id: crypto.randomBytes(8).toString('hex'), postId: p.id, text, name: me.name, authorKey: key, authorCode: meCode,
+      await community.addComment({ id: crypto.randomBytes(8).toString('hex'), postId: p.id, text, name: me.name, authorKey: key, authorCode: meCode, photoV: me.photoV || 0,
         gender: a.gender === 'f' ? 'f' : 'm', stage: Math.max(1, Math.min(5, Number(a.stage) || 3)), at: Date.now() });
       await community.putPost(p.id, { commentCount: (p.commentCount || 0) + 1 });
       if (p.authorCode !== meCode) await notify(users, p.authorKey, { type: 'comment', from: meCode, fromName: me.name || '🙂', postId: p.id, text: text.slice(0, 80) });
