@@ -279,6 +279,7 @@ private fun AppRootContent(vm: AppVM, openRequest: String?, onOpenHandled: () ->
                     CommunityScreen(vm.communityApi, vm.avatarFemale(), vm.avatarState().stage, vm.avatarState().stage,
                         com.nourgad.sahtein.data.Prefs.nickname(androidx.compose.ui.platform.LocalContext.current), vm.communityRulesAccepted,
                         onAcceptRules = { vm.communityRulesAccepted = true },
+                        suggestedEmail = com.nourgad.sahtein.data.AccountClient(androidx.compose.ui.platform.LocalContext.current).cached()?.email.orEmpty(),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp))
                 }
                 composable("communityadmin") {

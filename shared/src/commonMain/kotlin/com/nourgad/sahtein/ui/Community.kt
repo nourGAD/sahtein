@@ -46,6 +46,7 @@ private fun errorText(e: String, l: LangCtx) = when {
     e.startsWith("not_allowed:links") -> l.pick("Links aren't allowed.", "اللينكات ممنوعة.")
     e.startsWith("not_allowed:phone") -> l.pick("Phone numbers aren't allowed.", "أرقام التليفونات ممنوعة.")
     e.startsWith("not_allowed:image") -> l.pick("This photo can't be posted here.", "الصورة دي مينفعش تتنشر هنا.")
+    e == "photo_later" -> l.pick("Photo posts open after your first 2 days in the app.", "نشر الصور بيتفتح بعد أول يومين ليك في التطبيق.")
     e == "too_many" -> l.pick("That's the limit for today.", "ده الحد بتاع النهارده.")
     e == "slow_down" -> l.pick("Wait a few seconds between posts.", "استنى ثواني بين كل بوست.")
     e == "banned" -> l.pick("Posting is paused for your account.", "النشر موقوف لحسابك مؤقتاً.")
@@ -54,29 +55,33 @@ private fun errorText(e: String, l: LangCtx) = when {
 }
 
 /**
- * The Sahtein community. [rulesAccepted]/[onAcceptRules] keep the one-time rules agreement on the phone.
- * [female]/[stage]/[level] describe the user's character, shown on their posts.
+ * The Sahtein community: feed, friends, messages, notifications and my profile.
+ * [rulesAccepted]/[onAcceptRules] keep the one-time rules agreement on the phone.
+ * [female]/[stage]/[level] describe the user's character, shown on their posts and profile.
  */
 @Composable
 fun CommunityScreen(
     api: CommunityApi, female: Boolean, stage: Int, level: Int, suggestedName: String,
-    rulesAccepted: Boolean, onAcceptRules: () -> Unit, contentPadding: PaddingValues = PaddingValues(16.dp),
+    rulesAccepted: Boolean, onAcceptRules: () -> Unit, contentPadding: PaddingValues = PaddingValues(16.dp), suggestedEmail: String = "",
 ) {
     val l = LocalLang.current
     val scope = rememberCoroutineScope()
     var accepted by remember { mutableStateOf(rulesAccepted) }
+    var tab by remember { mutableStateOf(0) }
     var room by remember { mutableStateOf<String?>(null) }
     var posts by remember { mutableStateOf<List<CPost>>(emptyList()) }
     var presets by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var loading by remember { mutableStateOf(true) }
     var offline by remember { mutableStateOf(false) }
-    var name by remember { mutableStateOf<String?>(null) }
-    var blocked by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var me by remember { mutableStateOf<com.nourgad.sahtein.shared.CMe?>(null) }
+    var meTick by remember { mutableStateOf(0) }
     var composing by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf<String?>(null) }
+    var profileCode by remember { mutableStateOf<String?>(null) }
+    var chatCode by remember { mutableStateOf<String?>(null) }
     var tick by remember { mutableStateOf(0) }
     var toast by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { api.profile()?.let { name = it.name; blocked = it.blocked } ?: run { name = "" } }
+    LaunchedEffect(meTick) { me = api.me() }
     LaunchedEffect(room, tick) {
         loading = true
         val f = api.feed(room)
@@ -86,38 +91,69 @@ fun CommunityScreen(
     }
 
     if (!accepted) { RulesCard(contentPadding) { accepted = true; onAcceptRules() }; return }
-    open?.let { id -> PostDetail(api, id, female, stage, contentPadding, onBack = { open = null; tick++ }); return }
+    chatCode?.let { c -> ChatScreen(api, c, contentPadding, onBack = { chatCode = null; meTick++ }, onProfile = { chatCode = null; profileCode = it }); return }
+    profileCode?.let { c -> ProfileScreen(api, c, contentPadding, onBack = { profileCode = null; meTick++ }, onMessage = { profileCode = null; chatCode = it }, onPost = { profileCode = null; open = it }); return }
+    open?.let { id -> PostDetail(api, id, female, stage, contentPadding, onBack = { open = null; tick++ }, onProfile = { open = null; profileCode = it }); return }
 
+    val blocked = me?.blocked.orEmpty()
+    val unreadMsgs = me?.unread?.values?.sum() ?: 0
+    val unreadNotifs = me?.notifs?.count { !it.read } ?: 0
+    val requests = me?.incoming?.size ?: 0
     LazyColumn(contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AvatarFigure(female, stage, Modifier.size(48.dp, 64.dp))
                 Column(Modifier.weight(1f).padding(start = 8.dp)) {
                     Text(l.pick("Sahtein community", "مجتمع صحتين"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text(l.pick("Share, ask and cheer each other on", "شارك واسأل وشجّع غيرك"), style = MaterialTheme.typography.bodySmall)
+                    Text(l.pick("Share, chat and cheer each other on", "شارك واتكلم وشجّع غيرك"), style = MaterialTheme.typography.bodySmall)
                 }
-                Button(onClick = { composing = true }) { Text("＋ " + l.pick("Post", "بوست")) }
+                if (tab == 0) Button(onClick = { composing = true }) { Text("＋ " + l.pick("Post", "بوست")) }
             }
         }
-        if (name == "") item { NameCard(api, suggestedName, level) { name = it } }
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                (listOf<String?>(null) + roomNames.keys).chunked(4).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        row.forEach { r -> FilterChip(room == r, onClick = { room = r }, label = { Text(r?.let { roomLabel(it, l) } ?: l.pick("All", "الكل"), style = MaterialTheme.typography.labelSmall, maxLines = 1) }) }
+            val tabs = listOf(l.pick("Feed", "الفيد") to 0, l.pick("Friends", "الأصدقاء") to requests, l.pick("Chats", "الرسايل") to unreadMsgs,
+                l.pick("Alerts", "الإشعارات") to unreadNotifs, l.pick("Me", "بروفايلي") to 0)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                tabs.forEachIndexed { i, (t, n) ->
+                    FilterChip(tab == i, onClick = {
+                        tab = i; meTick++
+                        if (i == 3 && unreadNotifs > 0) scope.launch { api.markNotifsRead() }
+                    }, label = { Text(if (n > 0) "$t ($n)" else t, style = MaterialTheme.typography.labelSmall, maxLines = 1) })
+                }
+            }
+        }
+        val m = me
+        if (m != null && m.name.isBlank() && tab != 4) item {
+            AppCard(Modifier.clickable { tab = 4 }, color = MaterialTheme.colorScheme.secondaryContainer) {
+                Text("👤 " + l.pick("Set up your profile so people can find and add you.", "جهّز بروفايلك عشان الناس تعرفك وتضيفك."), fontWeight = FontWeight.SemiBold)
+            }
+        }
+        when (tab) {
+            1 -> item { if (m == null) Text(l.pick("Loading…", "بيحمّل…")) else FriendsTab(api, m, onProfile = { profileCode = it }, onMessage = { chatCode = it }, onChanged = { meTick++ }) }
+            2 -> item { if (m == null) Text(l.pick("Loading…", "بيحمّل…")) else MessagesTab(m) { chatCode = it } }
+            3 -> item { if (m == null) Text(l.pick("Loading…", "بيحمّل…")) else NotifsTab(m, onProfile = { profileCode = it }, onPost = { open = it }) }
+            4 -> item { if (m == null) Text(l.pick("Loading…", "بيحمّل…")) else MyProfileEditor(api, m, female, stage, level, suggestedName, suggestedEmail) { meTick++ } }
+            else -> {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        (listOf<String?>(null) + roomNames.keys).chunked(4).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                row.forEach { r -> FilterChip(room == r, onClick = { room = r }, label = { Text(r?.let { roomLabel(it, l) } ?: l.pick("All", "الكل"), style = MaterialTheme.typography.labelSmall, maxLines = 1) }) }
+                            }
+                        }
                     }
                 }
+                toast?.let { item { Text(it, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold) } }
+                if (loading && posts.isEmpty()) item { Text(l.pick("Loading…", "بيحمّل…")) }
+                if (offline) item { TextButton(onClick = { tick++ }) { Text(l.pick("No connection. Retry", "مفيش نت. جرّب تاني")) } }
+                if (!loading && !offline && posts.isEmpty()) item { Text(l.pick("No posts yet. Be the first!", "لسه مفيش بوستات. كن أول واحد!")) }
+                items(posts.filter { it.authorCode !in blocked }, key = { it.id }) { p ->
+                    PostCard(api, p, onOpen = { open = p.id }, onChanged = { tick++ }, onBlocked = { meTick++; tick++ }, onProfile = { profileCode = p.authorCode })
+                }
+                if (posts.size >= 30) item {
+                    TextButton(onClick = { scope.launch { api.feed(room, posts.last().at)?.let { posts = posts + it.posts } } }) { Text(l.pick("Load more", "حمّل أكتر")) }
+                }
             }
-        }
-        toast?.let { item { Text(it, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold) } }
-        if (loading && posts.isEmpty()) item { Text(l.pick("Loading…", "بيحمّل…")) }
-        if (offline) item { TextButton(onClick = { tick++ }) { Text(l.pick("No connection. Retry", "مفيش نت. جرّب تاني")) } }
-        if (!loading && !offline && posts.isEmpty()) item { Text(l.pick("No posts yet. Be the first!", "لسه مفيش بوستات. كن أول واحد!")) }
-        items(posts.filter { it.authorCode !in blocked }, key = { it.id }) { p ->
-            PostCard(api, p, onOpen = { open = p.id }, onChanged = { tick++ }, onBlocked = { blocked = blocked + p.authorCode })
-        }
-        if (posts.size >= 30) item {
-            TextButton(onClick = { scope.launch { api.feed(room, posts.last().at)?.let { posts = posts + it.posts } } }) { Text(l.pick("Load more", "حمّل أكتر")) }
         }
     }
     if (composing) ComposeDialog(api, room ?: "general", presets, female, stage, onDone = { msg -> composing = false; if (msg != null) { toast = msg; tick++ } })
@@ -145,24 +181,6 @@ We don't tolerate objectionable content or abusive users: their posts are remove
 }
 
 @Composable
-private fun NameCard(api: CommunityApi, suggested: String, level: Int, onSaved: (String) -> Unit) {
-    val l = LocalLang.current
-    val scope = rememberCoroutineScope()
-    var v by remember { mutableStateOf(suggested) }
-    var err by remember { mutableStateOf<String?>(null) }
-    AppCard {
-        Text(l.pick("Choose a display name", "اختار اسم يظهر للناس"), style = MaterialTheme.typography.titleMedium)
-        Text(l.pick("Don't use your full real name if you'd rather stay private.", "مش لازم اسمك الحقيقي كامل لو عايز تفضل خصوصي."), style = MaterialTheme.typography.bodySmall)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(v, { v = it.take(24) }, Modifier.weight(1f), singleLine = true)
-            Spacer(Modifier.width(8.dp))
-            Button(enabled = v.trim().length >= 2, onClick = { scope.launch { val e = api.setName(v.trim(), level); if (e == null) onSaved(v.trim()) else err = l.pick("Choose another name.", "اختار اسم تاني.") } }) { Text(l.pick("Save", "احفظ")) }
-        }
-        err?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-    }
-}
-
-@Composable
 private fun PostImage(api: CommunityApi, id: String) {
     var b64 by remember(id) { mutableStateOf<String?>(null) }
     LaunchedEffect(id) { b64 = api.image(id) }
@@ -172,9 +190,9 @@ private fun PostImage(api: CommunityApi, id: String) {
 }
 
 @Composable
-private fun AuthorRow(name: String, female: Boolean, stage: Int, at: Long, extra: String = "") {
+private fun AuthorRow(name: String, female: Boolean, stage: Int, at: Long, extra: String = "", onClick: (() -> Unit)? = null) {
     val l = LocalLang.current
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier, verticalAlignment = Alignment.CenterVertically) {
         AvatarFigure(female, stage, Modifier.size(34.dp, 46.dp))
         Column(Modifier.weight(1f).padding(start = 6.dp)) {
             Text(name, fontWeight = FontWeight.SemiBold)
@@ -184,7 +202,7 @@ private fun AuthorRow(name: String, female: Boolean, stage: Int, at: Long, extra
 }
 
 @Composable
-private fun PostCard(api: CommunityApi, p: CPost, onOpen: () -> Unit, onChanged: () -> Unit, onBlocked: () -> Unit) {
+private fun PostCard(api: CommunityApi, p: CPost, onOpen: () -> Unit, onChanged: () -> Unit, onBlocked: () -> Unit, onProfile: () -> Unit = {}) {
     val l = LocalLang.current
     val scope = rememberCoroutineScope()
     var likes by remember(p.id) { mutableStateOf(p.likes) }
@@ -193,7 +211,7 @@ private fun PostCard(api: CommunityApi, p: CPost, onOpen: () -> Unit, onChanged:
     var reporting by remember { mutableStateOf(false) }
     AppCard(Modifier.clickable(onClick = onOpen)) {
         Row(verticalAlignment = Alignment.Top) {
-            Box(Modifier.weight(1f)) { AuthorRow(p.name, p.female, p.stage, p.at, roomLabel(p.room, l)) }
+            Box(Modifier.weight(1f)) { AuthorRow(p.name, p.female, p.stage, p.at, roomLabel(p.room, l), onProfile) }
             Box {
                 TextButton(onClick = { menu = true }) { Text("⋮") }
                 DropdownMenu(menu, onDismissRequest = { menu = false }) {
@@ -264,7 +282,7 @@ private fun ComposeDialog(api: CommunityApi, room: String, presets: Map<String, 
                                 if (picker.cameraAvailable) OutlinedButton(onClick = { picker.pick(true) }) { Text("📷") }
                                 OutlinedButton(onClick = { picker.pick(false) }) { Text("🖼️ " + l.pick("Choose", "اختار")) }
                             }
-                            Text(l.pick("Photos are checked automatically before they appear.", "الصور بتتراجع أوتوماتيك قبل ما تظهر."), style = MaterialTheme.typography.labelSmall)
+                            Text(l.pick("Food, workouts and progress only. Anything else gets reported and removed.", "صور أكل وتمرين وتقدّم بس. أي حاجة تانية بتتبلّغ وتتمسح."), style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -288,7 +306,7 @@ private fun ComposeDialog(api: CommunityApi, room: String, presets: Map<String, 
 }
 
 @Composable
-private fun PostDetail(api: CommunityApi, id: String, female: Boolean, stage: Int, contentPadding: PaddingValues, onBack: () -> Unit) {
+private fun PostDetail(api: CommunityApi, id: String, female: Boolean, stage: Int, contentPadding: PaddingValues, onBack: () -> Unit, onProfile: (String) -> Unit = {}) {
     val l = LocalLang.current
     val scope = rememberCoroutineScope()
     var data by remember { mutableStateOf<Pair<CPost, List<CComment>>?>(null) }
@@ -299,10 +317,10 @@ private fun PostDetail(api: CommunityApi, id: String, female: Boolean, stage: In
     LazyColumn(contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { TextButton(onClick = onBack) { Text(l.pick("‹ Back", "‹ رجوع")) } }
         val d = data ?: run { item { Text(l.pick("Loading…", "بيحمّل…")) }; return@LazyColumn }
-        item { PostCard(api, d.first, onOpen = {}, onChanged = onBack, onBlocked = onBack) }
+        item { PostCard(api, d.first, onOpen = {}, onChanged = onBack, onBlocked = onBack, onProfile = { onProfile(d.first.authorCode) }) }
         items(d.second, key = { it.id }) { c ->
             AppCard {
-                AuthorRow(c.name, c.female, c.stage, c.at)
+                AuthorRow(c.name, c.female, c.stage, c.at) { onProfile(c.code) }
                 Text(c.text, modifier = Modifier.padding(top = 4.dp))
             }
         }

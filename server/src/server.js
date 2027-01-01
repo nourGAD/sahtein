@@ -4,6 +4,7 @@ import { PRODUCT, verifySubscription } from './billing.js';
 import { COACH_IDS, COACH_SCHEMA, COACH_PROMPT, coachSelection } from './coach.js';
 import crypto from 'node:crypto';
 import { handleCommunity, MemoryCommunity, FirestoreCommunity } from './community.js';
+import { handleSocial, MemoryDms, FirestoreDms } from './social.js';
 import { verifyPlayIntegrity, verifyDeviceCheck, deviceCheckConfig, ATTEST_TTL_MS } from './attest.js';
 import { dayKey, nextReset, MemoryStore, FirestoreStore } from './quota.js';
 import { callGemini, postProcess, buildUserText, QuotaExhaustedError, GeminiTimeoutError } from './gemini.js';
@@ -127,21 +128,7 @@ function restPayload(cfg, reason, userUsed, limit = cfg.userLimit) {
   };
 }
 
-export function createHandler(cfg, store, gemini = callGemini, groups = new MemoryGroups(), users = new MemoryUsers(), accounts = new MemoryAccounts(), community = new MemoryCommunity()) {
-  // AI safety check for community photos (own daily budget, separate from the food AI).
-  const modDay = { day: '', n: 0 };
-  async function moderateImage(imageBase64) {
-    const d = new Date().toISOString().slice(0, 10);
-    if (modDay.day !== d) { modDay.day = d; modDay.n = 0; }
-    if (!cfg.apiKey || ++modDay.n > (cfg.photoChecksPerDay ?? 300)) return null;
-    const out = await gemini({
-      apiKey: cfg.apiKey, model: cfg.model, imageBase64, timeoutMs: 25000,
-      userText: 'Is this photo OK to show in a family-friendly health and diet community app? Food, drinks, gym, workouts, scales and clothed progress photos are OK. Not OK: nudity or underwear, sexual content, violence, gore, drugs, hate symbols, or ads with contact details.',
-      systemPrompt: 'You review photos for a community app. Reply only with JSON.',
-      responseSchema: { type: 'object', properties: { safe: { type: 'boolean' } }, required: ['safe'] },
-    });
-    return out?.safe === true;
-  }
+export function createHandler(cfg, store, gemini = callGemini, groups = new MemoryGroups(), users = new MemoryUsers(), accounts = new MemoryAccounts(), community = new MemoryCommunity(), dms = new MemoryDms()) {
   /** true = allowed; new installs (not seen by /v1/me/ping for a day yet) draw from their own smaller pool. */
   async function reserveNewPool(day, installId) {
     if (!store.reserveNew || !(cfg.newInstallLimit >= 0)) return { ok: true, fresh: false };
@@ -179,7 +166,8 @@ export function createHandler(cfg, store, gemini = callGemini, groups = new Memo
         return send(res, 200, { ok: true, until });
       }
       if (await handleGroups(req, res, url, installId, groups, readJson, send, users)) return;
-      if (await handleCommunity(req, res, url, installId, community, users, { readJson, send, moderateImage })) return;
+      if (await handleSocial(req, res, url, installId, users, dms, community, { readJson, send })) return;
+      if (await handleCommunity(req, res, url, installId, community, users, { readJson, send })) return;
       if (await handleUsers(req, res, url, memberKey(installId), users, { readJson, send, cfg, aiUsedToday: () => store.dayCount(day) })) return;
       const userLimit = cfg.userLimit + await aiBonus(users, memberKey(installId));
       if (req.method === 'GET' && url.pathname === '/v1/billing/status') {
@@ -314,6 +302,7 @@ async function main() {
   let users;
   let accounts = new MemoryAccounts();
   let community = new MemoryCommunity();
+  let dms = new MemoryDms();
   if (config.store === 'memory') {
     store = new MemoryStore();
     groups = new MemoryGroups();
@@ -326,9 +315,10 @@ async function main() {
     users = new FirestoreUsers(db);
     accounts = new FirestoreAccounts(db);
     community = new FirestoreCommunity(db);
+    dms = new FirestoreDms(db);
   }
   if (!config.apiKey) console.warn('GEMINI_API_KEY is not set');
-  http.createServer(createHandler(config, store, callGemini, groups, users, accounts, community)).listen(config.port, () => {
+  http.createServer(createHandler(config, store, callGemini, groups, users, accounts, community, dms)).listen(config.port, () => {
     console.log(`sahtein-ai listening on ${config.port} (model ${config.model}, global ${config.globalLimit}/day, user ${config.userLimit}/day)`);
   });
 }

@@ -210,7 +210,8 @@ fun SahteinApp(initialTab: Tab = Tab.TODAY) {
                                     "community" -> {
                                         val st = avatarStateIos(log, plan, saved, today)
                                         CommunityScreen(communityApi, store.get("avatar_female")?.let { it == "1" } ?: p.female, st.stage, st.stage,
-                                            store.get("nickname").orEmpty(), store.get("community_rules") == "1", onAcceptRules = { store.put("community_rules", "1") })
+                                            store.get("nickname").orEmpty(), store.get("community_rules") == "1", onAcceptRules = { store.put("community_rules", "1") },
+                                            suggestedEmail = store.get("acct_email").orEmpty())
                                     }
                                     "communityadmin" -> CommunityAdminScreen(communityApi)
                                     "remoteconfig" -> RemoteConfigEditor(configApi, kotlinx.datetime.LocalDate.fromEpochDays(today.toInt()).toString())

@@ -1,6 +1,7 @@
 // Sahtein community: topic rooms, text / ready-made / photo posts, likes, comments.
 // Safety (required by Apple 1.2 and Google Play UGC policy): word filter, no links or phone numbers,
-// report (3 reports hide a post), block a user, admin review and bans, AI check on every photo.
+// report (3 reports hide a post, 2 for photos), block a user, admin review and bans.
+// Photos: only from installs at least 2 days old (stops throwaway accounts); no AI check.
 import crypto from 'node:crypto';
 import { memberKey } from './groups.js';
 import { userCode } from './users.js';
@@ -15,7 +16,16 @@ export const PRESETS = {
   need_help: 'محتاج تشجيع النهارده 🙏 · I need some encouragement today 🙏',
   restart: 'هبدأ من جديد من النهارده ✨ · Starting again today ✨',
 };
-const MAX_TEXT = 500, MAX_COMMENT = 300, POSTS_PER_DAY = 10, COMMENTS_PER_DAY = 40, HIDE_AT_REPORTS = 3;
+const MAX_TEXT = 500, MAX_COMMENT = 300, POSTS_PER_DAY = 10, COMMENTS_PER_DAY = 40, HIDE_AT_REPORTS = 3, HIDE_PHOTO_AT = 2;
+const PHOTO_MIN_AGE_MS = 2 * 86400e3;
+
+/** Adds an in-app notification (like, comment, friend request, message…) to a user's list. */
+export async function notify(users, toKey, n) {
+  if (!toKey) return;
+  const u = (await users.get(toKey)) || {};
+  if ((u.blocked || []).includes(n.from)) return;
+  await users.put(toKey, { notifs: [...(u.notifs || []), { ...n, at: Date.now(), read: false }].slice(-60) });
+}
 
 // Kept short and literal; the report button and admin review catch the rest.
 const BAD = [
@@ -74,12 +84,12 @@ export class FirestoreCommunity {
 }
 
 /**
- * Handles /v1/community* and /v1/admin/community*. moderateImage(base64) -> true (safe) | false | null (unknown).
+ * Handles /v1/community* and /v1/admin/community*.
  */
 export async function handleCommunity(req, res, url, installId, community, users, deps) {
   const path = url.pathname;
   if (!path.startsWith('/v1/community') && !path.startsWith('/v1/admin/community')) return false;
-  const { readJson, send, moderateImage } = deps;
+  const { readJson, send } = deps;
   const key = memberKey(installId);
   const me = (await users.get(key)) || {};
   const meCode = me.code || userCode(key);
@@ -147,9 +157,7 @@ export async function handleCommunity(req, res, url, installId, community, users
     if (kind === 'photo') {
       const img = String(body.image || '');
       if (img.length < 1000 || img.length > 800 * 1024 || !/^[A-Za-z0-9+/=]+$/.test(img)) { send(res, 400, { error: 'bad_image' }); return true; }
-      const safe = await moderateImage(img).catch(() => null);
-      if (safe === false) { send(res, 400, { error: 'not_allowed', why: 'image' }); return true; }
-      pending = safe !== true; // unknown (AI busy) -> waits for the admin
+      if (!me.firstSeen || Date.now() - me.firstSeen < PHOTO_MIN_AGE_MS) { send(res, 400, { error: 'photo_later' }); return true; }
       await community.putImage(id, img);
     }
     const a = body.avatar || {};
@@ -159,7 +167,7 @@ export async function handleCommunity(req, res, url, installId, community, users
       gender: a.gender === 'f' ? 'f' : 'm', stage: Math.max(1, Math.min(5, Number(a.stage) || 3)),
       likers: [], reports: [], reasons: [], commentCount: 0, createdAt: Date.now(),
     });
-    await users.put(key, { postDay: day, postCount: used + 1, lastPostAt: Date.now() });
+    await users.put(key, { postDay: day, postCount: used + 1, lastPostAt: Date.now(), avatarF: a.gender === 'f', avatarStage: Math.max(1, Math.min(5, Number(a.stage) || 3)) });
     send(res, 200, { ok: true, id, pending });
     return true;
   }
@@ -182,8 +190,10 @@ export async function handleCommunity(req, res, url, installId, community, users
     }
     if (action === '/like' && req.method === 'POST') {
       const likers = new Set(p.likers || []);
-      if (likers.has(meCode)) likers.delete(meCode); else likers.add(meCode);
+      const adding = !likers.has(meCode);
+      if (adding) likers.add(meCode); else likers.delete(meCode);
       await community.putPost(p.id, { likers: [...likers] });
+      if (adding && p.authorCode !== meCode) await notify(users, p.authorKey, { type: 'like', from: meCode, fromName: me.name || '🙂', postId: p.id });
       send(res, 200, { likes: likers.size, liked: likers.has(meCode) });
       return true;
     }
@@ -200,6 +210,7 @@ export async function handleCommunity(req, res, url, installId, community, users
       await community.addComment({ id: crypto.randomBytes(8).toString('hex'), postId: p.id, text, name: me.name, authorKey: key, authorCode: meCode,
         gender: a.gender === 'f' ? 'f' : 'm', stage: Math.max(1, Math.min(5, Number(a.stage) || 3)), at: Date.now() });
       await community.putPost(p.id, { commentCount: (p.commentCount || 0) + 1 });
+      if (p.authorCode !== meCode) await notify(users, p.authorKey, { type: 'comment', from: meCode, fromName: me.name || '🙂', postId: p.id, text: text.slice(0, 80) });
       await users.put(key, { commentDay: day, commentCount: used + 1 });
       send(res, 200, { ok: true });
       return true;
@@ -208,7 +219,7 @@ export async function handleCommunity(req, res, url, installId, community, users
       const reports = new Set(p.reports || []);
       reports.add(meCode);
       const reasons = [...(p.reasons || []), clean(body.reason, 60) || 'other'].slice(-20);
-      await community.putPost(p.id, { reports: [...reports], reasons, hidden: p.hidden || reports.size >= HIDE_AT_REPORTS });
+      await community.putPost(p.id, { reports: [...reports], reasons, hidden: p.hidden || reports.size >= (p.hasImage ? HIDE_PHOTO_AT : HIDE_AT_REPORTS) });
       send(res, 200, { ok: true });
       return true;
     }

@@ -518,8 +518,7 @@ test('community: rules, filter, posts, likes, comments, reports hide, block, adm
   const { MemoryUsers, userCode } = await import('../src/users.js');
   const { memberKey } = await import('../src/groups.js');
   const community = new MemoryCommunity(); const users = new MemoryUsers(); const out = [];
-  let safe = true;
-  const deps = { readJson: async (r) => r.body, send: (res, c, b) => out.push([c, b]), moderateImage: async () => safe };
+  const deps = { readJson: async (r) => r.body, send: (res, c, b) => out.push([c, b]) };
   const call = async (id, method, path, body = {}) => { await handleCommunity({ method, body }, {}, new URL('http://x' + path), id, community, users, deps); return out.at(-1); };
   const ids = ['123e4567-e89b-12d3-a456-42661417400', '223e4567-e89b-12d3-a456-42661417400'].flatMap((p) => [p + '0', p + '1', p + '2']);
   const [A, B, C, D, E] = ids;
@@ -555,15 +554,50 @@ test('community: rules, filter, posts, likes, comments, reports hide, block, adm
   assert.equal(q[0].reports, 3);
   await call(E, 'POST', `/v1/admin/community/posts/${id}`, { action: 'restore' });
   assert.equal((await call(D, 'GET', '/v1/community/posts'))[1].posts.length, 1);
-  // photos: unsafe rejected; unknown waits for the admin
+  // photos: only from installs at least 2 days old, no AI
   const img = 'A'.repeat(2000);
-  safe = false;
-  assert.equal((await call(B, 'POST', '/v1/community/posts', { kind: 'photo', image: img, acceptedRules: true }))[1].why, 'image');
-  safe = null;
+  assert.equal((await call(B, 'POST', '/v1/community/posts', { kind: 'photo', image: img, acceptedRules: true }))[1].error, 'photo_later');
+  await users.put(memberKey(D), { firstSeen: Date.now() - 3 * 86400e3 });
   const ph = await call(D, 'POST', '/v1/community/posts', { kind: 'photo', image: img, acceptedRules: true });
-  assert.equal(ph[1].pending, true);
+  assert.equal(ph[0], 200); assert.equal(ph[1].pending, false);
   // banned users can't post
   await call(E, 'POST', `/v1/admin/community/posts/${ph[1].id}`, { action: 'delete', ban: true, banDays: 7 });
   await new Promise((r) => setTimeout(r, 5));
   assert.equal((await call(D, 'POST', '/v1/community/posts', { kind: 'preset', preset: 'water', acceptedRules: true }))[1].error, 'banned');
+});
+
+test('social: profiles, friend requests, messages only between friends, contact only if allowed', async () => {
+  const { handleSocial, MemoryDms } = await import('../src/social.js');
+  const { MemoryCommunity } = await import('../src/community.js');
+  const { MemoryUsers, userCode } = await import('../src/users.js');
+  const { memberKey } = await import('../src/groups.js');
+  const users = new MemoryUsers(); const dms = new MemoryDms(); const community = new MemoryCommunity(); const out = [];
+  const deps = { readJson: async (r) => r.body, send: (res, c, b) => out.push([c, b]) };
+  const call = async (id, method, path, body = {}) => { await handleSocial({ method, body }, {}, new URL('http://x' + path), id, users, dms, community, deps); return out.at(-1); };
+  const A = '123e4567-e89b-12d3-a456-426614174000', B = '223e4567-e89b-12d3-a456-426614174000', C = '323e4567-e89b-12d3-a456-426614174000';
+  const [ca, cb] = [A, B].map((x) => userCode(memberKey(x)));
+  assert.equal((await call(A, 'POST', '/v1/community/me/profile', { name: 'Ali', country: 'Egypt', email: 'ali@x.com', phone: '0100 123', showEmail: true, showPhone: false, female: false, stage: 4 }))[0], 200);
+  await call(B, 'POST', '/v1/community/me/profile', { name: 'Mona', country: 'Egypt' });
+  await users.put(memberKey(C), { name: 'C' });
+  // not friends yet: no messages, no contact
+  assert.equal((await call(B, 'POST', `/v1/community/dm/${ca}`, { text: 'hi' }))[0], 403);
+  let prof = (await call(B, 'GET', `/v1/community/users/${ca}`))[1];
+  assert.equal(prof.relation, 'none'); assert.equal(prof.email, ''); assert.equal(prof.country, 'Egypt');
+  // request → accept
+  assert.equal((await call(B, 'POST', '/v1/community/friends/request', { code: ca }))[1].relation, 'requested');
+  const meA = (await call(A, 'GET', '/v1/community/me'))[1];
+  assert.equal(meA.incoming[0].name, 'Mona'); assert.equal(meA.notifs[0].type, 'friend_request');
+  assert.equal((await call(A, 'POST', '/v1/community/friends/accept', { code: cb }))[1].relation, 'friend');
+  prof = (await call(B, 'GET', `/v1/community/users/${ca}`))[1];
+  assert.equal(prof.relation, 'friend'); assert.equal(prof.email, 'ali@x.com'); assert.equal(prof.phone, '');
+  // messages
+  assert.equal((await call(B, 'POST', `/v1/community/dm/${ca}`, { text: 'Keep going 💪' }))[0], 200);
+  assert.equal((await call(A, 'GET', '/v1/community/me'))[1].unread[cb], 1);
+  const conv = (await call(A, 'GET', `/v1/community/dm/${cb}`))[1];
+  assert.equal(conv.messages[0].text, 'Keep going 💪'); assert.equal(conv.messages[0].mine, false);
+  assert.equal((await call(A, 'GET', '/v1/community/me'))[1].unread[cb], undefined);
+  // a stranger can't message; removing a friend closes messages
+  assert.equal((await call(C, 'POST', `/v1/community/dm/${ca}`, { text: 'hey' }))[0], 403);
+  await call(A, 'POST', '/v1/community/friends/remove', { code: cb });
+  assert.equal((await call(B, 'POST', `/v1/community/dm/${ca}`, { text: 'hi' }))[0], 403);
 });

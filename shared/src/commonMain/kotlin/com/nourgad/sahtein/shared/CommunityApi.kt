@@ -20,6 +20,16 @@ data class CPost(
 data class CComment(val id: String, val text: String, val name: String, val code: String, val female: Boolean, val stage: Int, val at: Long, val mine: Boolean)
 data class CFeed(val rooms: List<String>, val presets: Map<String, String>, val posts: List<CPost>)
 data class CProfile(val name: String, val code: String, val banned: Boolean, val blocked: Set<String>)
+data class CPerson(val code: String, val name: String, val female: Boolean, val stage: Int, val level: Int, val country: String, val lastSeen: Long)
+data class CNotif(val type: String, val from: String, val fromName: String, val postId: String, val text: String, val at: Long, val read: Boolean)
+data class CMe(
+    val code: String, val name: String, val bio: String, val country: String, val email: String, val phone: String,
+    val showEmail: Boolean, val showPhone: Boolean, val friends: List<CPerson>, val incoming: List<CPerson>, val outgoing: List<CPerson>,
+    val notifs: List<CNotif>, val unread: Map<String, Int>, val blocked: Set<String>,
+)
+data class CUserPost(val id: String, val text: String, val room: String, val hasImage: Boolean, val likes: Int, val comments: Int, val at: Long)
+data class CUser(val person: CPerson, val bio: String, val relation: String, val friendsCount: Int, val email: String, val phone: String, val posts: List<CUserPost>)
+data class CMessage(val text: String, val mine: Boolean, val at: Long)
 
 /** Community endpoints, shared by Android and iPhone. Errors come back as the server's error code ("offline" without network). */
 class CommunityApi(private val installId: () -> String) {
@@ -86,6 +96,39 @@ class CommunityApi(private val installId: () -> String) {
     suspend fun report(id: String, reason: String) = call("POST", "/v1/community/posts/$id/report", buildJsonObject { put("reason", reason) }).first == 200
     suspend fun delete(id: String) = call("POST", "/v1/community/posts/$id/delete").first == 200
     suspend fun block(code: String, unblock: Boolean = false) = call("POST", "/v1/community/block", buildJsonObject { put("code", code); put("unblock", unblock) }).first == 200
+
+    // ---------- social ----------
+    private fun person(j: JsonObject) = CPerson(j.s("code"), j.s("name"), j.b("female"), j.i("stage").coerceIn(1, 5), j.i("level"), j.s("country"), j.l("lastSeen"))
+
+    suspend fun me(): CMe? = call("GET", "/v1/community/me").let { (st, j) ->
+        if (st != 200 || j == null) return null
+        val p = j["profile"] as? JsonObject ?: JsonObject(emptyMap())
+        CMe(j.s("code"), j.s("name"), p.s("bio"), p.s("country"), p.s("email"), p.s("phone"), p.b("showEmail"), p.b("showPhone"),
+            j.arr("friends").map(::person), j.arr("incoming").map(::person), j.arr("outgoing").map(::person),
+            j.arr("notifs").map { CNotif(it.s("type"), it.s("from"), it.s("fromName"), it.s("postId"), it.s("text"), it.l("at"), it.b("read")) },
+            (j["unread"] as? JsonObject).orEmpty().mapValues { (it.value as? JsonPrimitive)?.intOrNull ?: 0 },
+            (j["blocked"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet())
+    }
+    suspend fun saveProfile(name: String, bio: String, country: String, email: String, phone: String, showEmail: Boolean, showPhone: Boolean, female: Boolean, stage: Int, level: Int): String? =
+        call("POST", "/v1/community/me/profile", buildJsonObject {
+            put("name", name); put("bio", bio); put("country", country); put("email", email); put("phone", phone)
+            put("showEmail", showEmail); put("showPhone", showPhone); put("female", female); put("stage", stage); put("level", level)
+        }).let { if (it.first == 200) null else err(it) }
+    suspend fun user(code: String): CUser? = call("GET", "/v1/community/users/$code").let { (st, j) ->
+        if (st != 200 || j == null) return null
+        CUser(person(j), j.s("bio"), j.s("relation"), j.i("friendsCount"), j.s("email"), j.s("phone"),
+            j.arr("posts").map { CUserPost(it.s("id"), it.s("text"), it.s("room"), it.b("hasImage"), it.i("likes"), it.i("comments"), it.l("at")) })
+    }
+    /** action: request | accept | decline | remove. Returns the new relation or null. */
+    suspend fun friend(action: String, code: String): String? = call("POST", "/v1/community/friends/$action", buildJsonObject { put("code", code) })
+        .let { (st, j) -> if (st == 200) j?.s("relation") else null }
+    suspend fun markNotifsRead() = call("POST", "/v1/community/notifs/read").first == 200
+    suspend fun messages(code: String): Pair<CPerson, List<CMessage>>? = call("GET", "/v1/community/dm/$code").let { (st, j) ->
+        if (st != 200 || j == null) return null
+        person(j["with"]!!.jsonObject) to j.arr("messages").map { CMessage(it.s("text"), it.b("mine"), it.l("at")) }
+    }
+    suspend fun sendMessage(code: String, text: String): String? = call("POST", "/v1/community/dm/$code", buildJsonObject { put("text", text) })
+        .let { if (it.first == 200) null else err(it) + (it.second?.s("why")?.takeIf { w -> w.isNotBlank() }?.let { w -> ":$w" } ?: "") }
 
     // admin
     suspend fun queue(): List<CPost>? = call("GET", "/v1/admin/community/queue").let { (st, j) -> if (st == 200 && j != null) j.arr("posts").map(::post) else null }
